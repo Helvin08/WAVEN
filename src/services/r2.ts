@@ -217,3 +217,24 @@ export const getR2ArtworkUrl = (artworkKey: string): string => {
   if (!workerUrl) return '';
   return `${workerUrl}/api/artwork/${encodeURIComponent(artworkKey)}`;
 };
+
+/**
+ * Verify whether an audio object exists and is streamable from R2 via Cloudflare Worker.
+ * Avoids unnecessary requests by using lightweight HEAD check.
+ */
+export const verifyR2AudioAvailability = async (audioKey: string): Promise<boolean> => {
+  if (!audioKey || typeof audioKey !== 'string' || !audioKey.trim()) return false;
+  const streamUrl = getR2AudioStreamUrl(audioKey);
+  if (!streamUrl) return false;
+
+  try {
+    const res = await fetch(streamUrl, {
+      method: 'HEAD',
+      signal: AbortSignal.timeout(3500),
+    });
+    return res.ok || res.status === 206 || res.status === 304;
+  } catch {
+    return false;
+  }
+};
+

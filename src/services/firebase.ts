@@ -55,9 +55,15 @@ const LOCAL_PLAYLISTS_KEY = 'waven_user_playlists';
 export const getStoredFavorites = (): string[] => {
   try {
     const raw = localStorage.getItem(LOCAL_FAVORITES_KEY);
-    return raw ? JSON.parse(raw) : ['t-1', 't-2', 't-4'];
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) {
+      // Filter out any obsolete demo IDs (like t-1, t-2)
+      return parsed.filter((id) => !id.startsWith('t-'));
+    }
+    return [];
   } catch {
-    return ['t-1', 't-2', 't-4'];
+    return [];
   }
 };
 

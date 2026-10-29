@@ -24,14 +24,61 @@ import {
 } from 'firebase/firestore';
 import { db } from './firebase';
 import { Track, Album } from '../types/music';
+import { getR2AudioStreamUrl, getR2ArtworkUrl } from './r2';
 
 const TRACKS_COLLECTION = 'waven_tracks';
 const LOCAL_TRACKS_CACHE_KEY = 'waven_firestore_tracks_cache';
 
+/**
+ * Validates that a track is stored in Cloudflare R2 bucket 'waven'.
+ * Completely rejects mock tracks, SoundHelix URLs, and tracks missing an R2 audioKey.
+ */
+export const isValidR2Track = (track: any): boolean => {
+  if (!track || typeof track !== 'object') return false;
+  // Must have source === 'r2'
+  if (track.source !== 'r2') return false;
+  // Must reference a valid non-empty R2 object key
+  if (!track.audioKey || typeof track.audioKey !== 'string' || !track.audioKey.trim()) return false;
+  // Must not be a demo track or external sample
+  if (typeof track.id === 'string' && track.id.startsWith('t-')) return false;
+  if (typeof track.audioUrl === 'string' && track.audioUrl.includes('soundhelix.com')) return false;
+  return true;
+};
+
+/**
+ * Normalizes an R2 track to guarantee proper Cloudflare Worker streaming and artwork URLs.
+ */
+export const formatR2Track = (track: Track): Track => {
+  const audioKey = track.audioKey!.trim();
+  const workerStreamUrl = getR2AudioStreamUrl(audioKey);
+  const artworkUrl = track.artworkKey 
+    ? (getR2ArtworkUrl(track.artworkKey) || track.artwork)
+    : track.artwork;
+
+  return {
+    ...track,
+    source: 'r2',
+    audioKey,
+    audioUrl: workerStreamUrl || track.audioUrl,
+    artwork: artworkUrl || 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1000&q=85',
+  };
+};
+
 export const getCachedTracks = (): Track[] => {
   try {
     const raw = localStorage.getItem(LOCAL_TRACKS_CACHE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    if (!raw) return [];
+    const parsed: any[] = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+
+    // Strictly keep only valid Cloudflare R2 tracks
+    const validTracks = parsed.filter(isValidR2Track).map(formatR2Track);
+
+    // If cache had dirty/demo data, overwrite with clean R2 tracks
+    if (validTracks.length !== parsed.length) {
+      setCachedTracks(validTracks);
+    }
+    return validTracks;
   } catch {
     return [];
   }
@@ -39,7 +86,9 @@ export const getCachedTracks = (): Track[] => {
 
 export const setCachedTracks = (tracks: Track[]) => {
   try {
-    localStorage.setItem(LOCAL_TRACKS_CACHE_KEY, JSON.stringify(tracks));
+    // Only cache verified R2 tracks
+    const r2Only = tracks.filter(isValidR2Track).map(formatR2Track);
+    localStorage.setItem(LOCAL_TRACKS_CACHE_KEY, JSON.stringify(r2Only));
   } catch (e) {
     console.error('Failed to cache tracks locally:', e);
   }
@@ -47,8 +96,9 @@ export const setCachedTracks = (tracks: Track[]) => {
 
 /**
  * Fetch catalog tracks from Firestore.
+ * Strictly filters out any tracks not stored in Cloudflare R2 bucket 'waven'.
  * If isAdmin is false, only returns tracks with publicationStatus == 'published'.
- * If live Firestore is not active, returns cached local tracks.
+ * If live Firestore is not active, returns cached local R2 tracks.
  */
 export const getCatalogTracks = async (isAdmin: boolean = false): Promise<Track[]> => {
   if (db) {
@@ -66,13 +116,16 @@ export const getCatalogTracks = async (isAdmin: boolean = false): Promise<Track[
       }
 
       const snapshot = await getDocs(q);
-      const tracks: Track[] = [];
+      const rawTracks: Track[] = [];
       snapshot.forEach((docSnap) => {
-        tracks.push({ id: docSnap.id, ...(docSnap.data() as any) });
+        rawTracks.push({ id: docSnap.id, ...(docSnap.data() as any) });
       });
 
-      setCachedTracks(tracks);
-      return tracks;
+      // Filter and format strictly R2 tracks
+      const r2Tracks = rawTracks.filter(isValidR2Track).map(formatR2Track);
+
+      setCachedTracks(r2Tracks);
+      return r2Tracks;
     } catch (err) {
       console.warn('Live Firestore catalog fetch failed, falling back to local cache:', err);
     }
@@ -171,9 +224,10 @@ export const toggleTrackPublication = async (
  * Generate Albums from active tracks dynamically.
  */
 export const generateAlbumsFromTracks = (tracks: Track[]): Album[] => {
+  const validTracks = tracks.filter(isValidR2Track);
   const albumMap = new Map<string, Track[]>();
 
-  tracks.forEach((track) => {
+  validTracks.forEach((track) => {
     const albumName = track.album || 'WAVEN Masterpieces';
     if (!albumMap.has(albumName)) {
       albumMap.set(albumName, []);

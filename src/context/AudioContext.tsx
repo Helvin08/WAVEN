@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { Track, Album, Playlist, RepeatMode, UserProfile } from '../types/music';
-import { TRACKS, ALBUMS, PLAYLISTS } from '../data/mockMusic';
 import { 
   getStoredFavorites, 
   saveStoredFavorites, 
@@ -12,28 +11,11 @@ import {
 } from '../services/firebase';
 import { 
   getCatalogTracks, 
-  generateAlbumsFromTracks 
+  generateAlbumsFromTracks,
+  isValidR2Track,
+  formatR2Track
 } from '../services/firestoreTracks';
-import { checkR2WorkerHealth } from '../services/r2';
-
-const LOCAL_TRACKS_STORAGE_KEY = 'waven_user_local_tracks';
-
-export const getStoredLocalTracks = (): Track[] => {
-  try {
-    const raw = localStorage.getItem(LOCAL_TRACKS_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
-  } catch {
-    return [];
-  }
-};
-
-export const saveStoredLocalTracks = (tracks: Track[]) => {
-  try {
-    localStorage.setItem(LOCAL_TRACKS_STORAGE_KEY, JSON.stringify(tracks));
-  } catch (e) {
-    console.error(e);
-  }
-};
+import { checkR2WorkerHealth, getR2AudioStreamUrl } from '../services/r2';
 
 interface AudioContextType {
   currentTrack: Track | null;
@@ -92,7 +74,7 @@ interface AudioContextType {
   refreshCatalog: () => Promise<void>;
   clearCatalogError: () => void;
 
-  // Alternative Audio Source Handlers
+  // R2 Direct Upload triggers
   addLocalAudioFiles: (files: FileList | File[]) => Promise<Track[]>;
   addDirectAudioUrl: (url: string, title?: string, artist?: string) => Track;
 }
@@ -101,7 +83,7 @@ const AudioContext = createContext<AudioContextType | undefined>(undefined);
 
 export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile>(getInitialUser);
-  const [isAdmin, setIsAdmin] = useState<boolean>(true); // Default to admin for full R2 access in local/dev
+  const [isAdmin, setIsAdmin] = useState<boolean>(true); // Default to admin for full R2 access
   const [showAdminModal, setShowAdminModal] = useState<boolean>(false);
 
   // Cloudflare R2 & Firestore Catalog State
@@ -111,24 +93,23 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [workerConnected, setWorkerConnected] = useState<boolean>(false);
 
-  // Playback state
-  const [currentTrack, setCurrentTrack] = useState<Track | null>(TRACKS[0]);
+  // Playback state - Starts clean with null track (R2 Only)
+  const [currentTrack, setCurrentTrack] = useState<Track | null>(null);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(0);
-  const [duration, setDuration] = useState<number>(TRACKS[0].duration);
+  const [duration, setDuration] = useState<number>(0);
   const [volume, setVolumeState] = useState<number>(0.8);
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [isShuffle, setIsShuffle] = useState<boolean>(false);
   const [repeatMode, setRepeatMode] = useState<RepeatMode>('off');
   
-  const [queue, setQueue] = useState<Track[]>(TRACKS);
+  const [queue, setQueue] = useState<Track[]>([]);
   const [queueIndex, setQueueIndex] = useState<number>(0);
   const [history, setHistory] = useState<Track[]>([]);
   
   const [favorites, setFavorites] = useState<string[]>(getStoredFavorites);
   const [customPlaylists, setCustomPlaylists] = useState<Playlist[]>(getStoredPlaylists);
-  const [localTracks, setLocalTracks] = useState<Track[]>(getStoredLocalTracks);
-  const [ambientColor, setAmbientColor] = useState<string>(TRACKS[0].accentColor || '#8ca9ff');
+  const [ambientColor, setAmbientColor] = useState<string>('#8ca9ff');
   
   const [isPlayerExpanded, setPlayerExpanded] = useState<boolean>(false);
   const [showQueueModal, setShowQueueModal] = useState<boolean>(false);
@@ -141,23 +122,26 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setIsCatalogLoading(true);
     try {
       const tracks = await getCatalogTracks(isAdmin);
-      setCatalogTracks(tracks);
+      const r2Tracks = tracks.filter(isValidR2Track).map(formatR2Track);
+      setCatalogTracks(r2Tracks);
 
-      if (tracks.length > 0) {
-        const dynamicAlbums = generateAlbumsFromTracks(tracks);
-        setCatalogAlbums(dynamicAlbums);
+      const dynamicAlbums = generateAlbumsFromTracks(r2Tracks);
+      setCatalogAlbums(dynamicAlbums);
 
-        // If currently playing the mock initial track, transition to first R2 track
-        if (currentTrack?.id === TRACKS[0].id) {
-          setCurrentTrack(tracks[0]);
-          setQueue(tracks);
-          setDuration(tracks[0].duration);
-          if (tracks[0].accentColor) {
-            setAmbientColor(tracks[0].accentColor);
+      if (r2Tracks.length > 0) {
+        // If no track is currently selected or playing, set the first published R2 track as current
+        if (!currentTrack || !r2Tracks.some((t) => t.id === currentTrack.id)) {
+          setCurrentTrack(r2Tracks[0]);
+          setQueue(r2Tracks);
+          setDuration(r2Tracks[0].duration || 0);
+          if (r2Tracks[0].accentColor) {
+            setAmbientColor(r2Tracks[0].accentColor);
           }
         }
       } else {
-        setCatalogAlbums(ALBUMS);
+        setCurrentTrack(null);
+        setQueue([]);
+        setDuration(0);
       }
     } catch (err: any) {
       console.warn('WAVEN: Catalog load notice:', err);
@@ -213,8 +197,8 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const onError = (e: any) => {
       console.warn("WAVEN Audio Element error notice:", e);
       setIsPlaying(false);
-      if (currentTrack?.source === 'r2') {
-        setCatalogError(`Audio stream error for "${currentTrack.title}". Please verify the Cloudflare Worker URL and audio object in R2 bucket "waven".`);
+      if (currentTrack) {
+        setCatalogError(`Audio file for "${currentTrack.title}" is unavailable in Cloudflare R2 bucket "waven" (Key: ${currentTrack.audioKey || 'unspecified'}). Playback stopped.`);
       }
     };
 
@@ -238,10 +222,19 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     if (!audioRef.current || !currentTrack) return;
     const audio = audioRef.current;
 
+    // Strictly ensure audioUrl is an R2 stream URL
+    const realAudioUrl = currentTrack.audioUrl || getR2AudioStreamUrl(currentTrack.audioKey || '');
+
     const playCurrentAudio = async () => {
       try {
-        if (audio.src !== currentTrack.audioUrl) {
-          audio.src = currentTrack.audioUrl;
+        if (!realAudioUrl) {
+          setIsPlaying(false);
+          setCatalogError(`Audio source missing for "${currentTrack.title}". Please verify R2 object.`);
+          return;
+        }
+
+        if (audio.src !== realAudioUrl) {
+          audio.src = realAudioUrl;
           audio.load();
         }
         if (isPlaying) {
@@ -269,7 +262,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const audio = audioRef.current;
 
     if (isPlaying) {
-      if (audio.paused) {
+      if (audio.paused && currentTrack) {
         audio.play().catch((err) => {
           if (err.name !== 'AbortError') {
             console.warn('Playback error:', err);
@@ -292,31 +285,43 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   // Playback Control Handlers
   const playTrack = (track: Track, newQueue?: Track[]) => {
-    setCurrentTrack(track);
+    // Strictly verify track is from Cloudflare R2
+    if (!isValidR2Track(track)) {
+      setCatalogError(`Cannot play "${track.title}": Only tracks stored in Cloudflare R2 bucket "waven" can be played.`);
+      setIsPlaying(false);
+      return;
+    }
+
+    const formatted = formatR2Track(track);
+    setCurrentTrack(formatted);
     setIsPlaying(true);
     setCatalogError(null);
 
-    if (newQueue && newQueue.length > 0) {
-      setQueue(newQueue);
-      const idx = newQueue.findIndex((t) => t.id === track.id);
+    // Queue must also contain ONLY valid R2 tracks
+    const rawQueue = newQueue && newQueue.length > 0 ? newQueue : queue;
+    const verifiedQueue = rawQueue.filter(isValidR2Track).map(formatR2Track);
+
+    if (verifiedQueue.length > 0) {
+      const exists = verifiedQueue.some((t) => t.id === formatted.id);
+      const finalQueue = exists ? verifiedQueue : [formatted, ...verifiedQueue];
+      setQueue(finalQueue);
+      const idx = finalQueue.findIndex((t) => t.id === formatted.id);
       setQueueIndex(idx !== -1 ? idx : 0);
     } else {
-      const idx = queue.findIndex((t) => t.id === track.id);
-      if (idx !== -1) {
-        setQueueIndex(idx);
-      } else {
-        const updated = [track, ...queue];
-        setQueue(updated);
-        setQueueIndex(0);
-      }
+      setQueue([formatted]);
+      setQueueIndex(0);
     }
 
-    setHistory((prev) => [track, ...prev.filter((t) => t.id !== track.id)].slice(0, 50));
+    setHistory((prev) => [formatted, ...prev.filter((t) => t.id !== formatted.id)].slice(0, 50));
   };
 
   const togglePlayPause = () => {
-    if (!currentTrack && queue.length > 0) {
-      playTrack(queue[0]);
+    if (!currentTrack) {
+      if (queue.length > 0) {
+        playTrack(queue[0]);
+      } else if (catalogTracks.length > 0) {
+        playTrack(catalogTracks[0]);
+      }
       return;
     }
     setIsPlaying((prev) => !prev);
@@ -405,7 +410,12 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const addToQueue = (track: Track) => {
-    setQueue((prev) => [...prev, track]);
+    if (!isValidR2Track(track)) {
+      setCatalogError(`Cannot queue "${track.title}": Only Cloudflare R2 tracks are permitted.`);
+      return;
+    }
+    const formatted = formatR2Track(track);
+    setQueue((prev) => [...prev, formatted]);
   };
 
   const removeFromQueue = (index: number) => {
@@ -455,7 +465,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       createdBy: user.displayName,
       isCustom: true,
       accentColor: '#8ca9ff',
-      source: 'waven',
+      source: 'r2',
     };
 
     const updated = [newPlaylist, ...customPlaylists];
@@ -465,11 +475,17 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const addTrackToPlaylist = (playlistId: string, track: Track) => {
+    if (!isValidR2Track(track)) {
+      setCatalogError('Only Cloudflare R2 tracks can be added to playlists.');
+      return;
+    }
+
+    const formatted = formatR2Track(track);
     setCustomPlaylists((prev) => {
       const updated = prev.map((pl) => {
         if (pl.id === playlistId) {
-          const exists = pl.tracks.some((t) => t.id === track.id);
-          return exists ? pl : { ...pl, tracks: [...pl.tracks, track] };
+          const exists = pl.tracks.some((t) => t.id === formatted.id);
+          return exists ? pl : { ...pl, tracks: [...pl.tracks, formatted] };
         }
         return pl;
       });
@@ -489,73 +505,22 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setUser(getInitialUser());
   };
 
-  // Local Audio Files & Direct Streams
-  const addLocalAudioFiles = async (files: FileList | File[]): Promise<Track[]> => {
-    const fileArray = Array.from(files);
-    const newTracks: Track[] = [];
-
-    for (const file of fileArray) {
-      const objectUrl = URL.createObjectURL(file);
-      const cleanTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
-
-      const track: Track = {
-        id: `local-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-        title: cleanTitle,
-        artist: 'Local Acoustic Master',
-        album: 'Offline Device Library',
-        artwork: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=600&q=80',
-        audioUrl: objectUrl,
-        duration: 210,
-        genre: 'Local Audio',
-        spatialAudio: true,
-        accentColor: '#00D2FF',
-        source: 'local',
-        fileName: file.name,
-        fileSize: file.size,
-      };
-
-      newTracks.push(track);
-    }
-
-    const updated = [...newTracks, ...localTracks];
-    setLocalTracks(updated);
-    saveStoredLocalTracks(updated);
-
-    if (newTracks.length > 0) {
-      playTrack(newTracks[0], updated);
-    }
-
-    return newTracks;
+  // Direct Audio / Local upload handler: redirected to Cloudflare R2 uploader modal
+  const addLocalAudioFiles = async (_files: FileList | File[]): Promise<Track[]> => {
+    setShowAdminModal(true);
+    setCatalogError('To stream music in WAVEN, please upload your audio files directly to Cloudflare R2 bucket "waven" using the manager modal.');
+    return [];
   };
 
-  const addDirectAudioUrl = (url: string, title?: string, artist?: string): Track => {
-    const track: Track = {
-      id: `direct-${Date.now()}`,
-      title: title || 'Direct Stream Streamer',
-      artist: artist || 'Custom Source',
-      album: 'Network Audio Streams',
-      artwork: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=600&q=80',
-      audioUrl: url,
-      duration: 180,
-      genre: 'Direct Stream',
-      spatialAudio: true,
-      accentColor: '#CC0FE0',
-      source: 'direct',
-    };
-
-    const updated = [track, ...localTracks];
-    setLocalTracks(updated);
-    saveStoredLocalTracks(updated);
-    playTrack(track, updated);
-
-    return track;
+  const addDirectAudioUrl = (_url: string, _title?: string, _artist?: string): Track => {
+    setShowAdminModal(true);
+    setCatalogError('External and direct stream URLs are disabled. Please upload your audio files to Cloudflare R2 bucket "waven".');
+    throw new Error('Direct URLs are disabled. Cloudflare R2 is the only music source.');
   };
 
   const clearCatalogError = () => {
     setCatalogError(null);
   };
-
-  const allPlaylists: Playlist[] = [...customPlaylists, ...PLAYLISTS];
 
   return (
     <AudioContext.Provider
@@ -572,8 +537,8 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         queueIndex,
         history,
         favorites,
-        playlists: allPlaylists,
-        localTracks,
+        playlists: customPlaylists,
+        localTracks: [],
         user,
         ambientColor,
         isPlayerExpanded,

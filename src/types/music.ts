@@ -1,4 +1,4 @@
-export type TrackSource = 'waven' | 'r2' | 'local' | 'direct' | 'firebase';
+export type TrackSource = 'r2';
 
 export interface Track {
   id: string;

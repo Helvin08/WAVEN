@@ -67,36 +67,13 @@ export const FloatingPlayer: React.FC = () => {
         {/* Header bar */}
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                currentTrack.source === 'r2'
-                  ? 'bg-cyan-400'
-                  : currentTrack.source === 'local'
-                  ? 'bg-emerald-400'
-                  : currentTrack.source === 'direct'
-                  ? 'bg-sky-400'
-                  : 'bg-white'
-              }`}
-            />
-            <span className="text-[11px] font-medium tracking-wider uppercase text-[#989AA3]">
-              {currentTrack.source === 'r2'
-                ? 'Cloudflare R2'
-                : currentTrack.source === 'local'
-                ? 'Local File'
-                : currentTrack.source === 'direct'
-                ? 'Direct Audio'
-                : 'Now Playing'}
+            <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+            <span className="text-[11px] font-medium tracking-wider uppercase text-cyan-300 font-mono">
+              Cloudflare R2
             </span>
-            {currentTrack.source === 'r2' && (
-              <span className="px-1.5 py-0.2 rounded-full bg-cyan-500/20 text-cyan-300 text-[9px] font-mono font-bold border border-cyan-500/30">
-                R2 MASTER
-              </span>
-            )}
-            {currentTrack.source === 'local' && (
-              <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-mono font-bold">
-                LOCAL
-              </span>
-            )}
+            <span className="px-1.5 py-0.2 rounded-full bg-cyan-500/20 text-cyan-300 text-[9px] font-mono font-bold border border-cyan-500/30">
+              R2 MASTER
+            </span>
           </div>
 
           <div className="flex items-center gap-1">

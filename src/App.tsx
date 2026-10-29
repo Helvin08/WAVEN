@@ -23,11 +23,11 @@ const AppContent: React.FC = () => {
   const { playTrack, showAdminModal, setShowAdminModal } = useAudio();
 
   return (
-    <div className="relative min-h-screen bg-[#08090C] text-[#F5F5F7] overflow-x-hidden selection:bg-white/20 selection:text-white">
+    <div className="relative min-h-screen bg-[#08090C] text-[#F5F5F7] overflow-x-hidden selection:bg-white/20 selection:text-white w-full">
       {/* Dynamic Ambient Background Illumination */}
       <AmbientArtworkBackground />
 
-      {/* Floating Glass Navigation */}
+      {/* Floating Glass Navigation (Desktop Pill & Mobile Top/Bottom Bars) */}
       <GlassNavigation
         activeTab={activeTab}
         onTabChange={(tab) => {
@@ -40,9 +40,16 @@ const AppContent: React.FC = () => {
       {/* Audio Notice Banner */}
       <AudioNoticeBanner />
 
-      {/* Main Content Area */}
-      {/* On desktop (xl screens), we provide right padding so content harmoniously flows alongside FloatingPlayer */}
-      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-24 md:pt-28 xl:pr-[370px] transition-all duration-300">
+      {/* Main Content Area 
+          - Mobile: Spaced safely below top header and above mini-player + bottom nav
+          - Desktop (xl screens): Right-padded so content smoothly flows alongside FloatingPlayer
+      */}
+      <main 
+        className="relative z-10 max-w-7xl mx-auto px-3 xs:px-4 sm:px-6 lg:px-8 pt-16 sm:pt-20 md:pt-28 xl:pr-[370px] pb-40 md:pb-28 transition-all duration-300 min-w-0"
+        style={{
+          paddingBottom: 'calc(136px + max(env(safe-area-inset-bottom, 0px), 8px))',
+        }}
+      >
         {activeTab === 'discover' && (
           <DiscoverView
             onSelectAlbum={(alb) => setSelectedAlbum(alb)}
@@ -56,17 +63,23 @@ const AppContent: React.FC = () => {
 
         {activeTab === 'radio' && <RadioView />}
 
-        {activeTab === 'library' && <LibraryView />}
+        {activeTab === 'library' && (
+          <LibraryView initialTab="playlists" />
+        )}
+
+        {activeTab === 'favorites' && (
+          <LibraryView initialTab="favorites" />
+        )}
 
         {activeTab === 'search' && (
           <SearchView onSelectAlbum={(alb) => setSelectedAlbum(alb)} />
         )}
       </main>
 
-      {/* Desktop Floating Player (Fixed right panel) */}
+      {/* Desktop Floating Player (Fixed right panel on >= xl screens) */}
       <FloatingPlayer />
 
-      {/* Mobile Mini-Player & Full-Screen Expansion */}
+      {/* Mobile Mini-Player & Full-Screen Expansion (screens < md) */}
       <MiniPlayer />
 
       {/* Modals & Overlays */}
@@ -97,4 +110,3 @@ export default function App() {
     </AudioProvider>
   );
 }
-

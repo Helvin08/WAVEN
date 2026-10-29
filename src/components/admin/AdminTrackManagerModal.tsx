@@ -28,6 +28,8 @@ import {
   setStoredR2WorkerUrl, 
   getR2AdminKey, 
   setStoredR2AdminKey,
+  getR2AudioStreamUrl,
+  getR2ArtworkUrl,
   WorkerHealthStatus
 } from '../../services/r2';
 import { 
@@ -217,7 +219,7 @@ export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
         const artworkResult = await uploadR2File(artworkFile, 'artwork', (pct) => {
           setUploadProgress(60 + Math.round(pct * 0.3));
         });
-        finalArtworkUrl = artworkResult.artworkUrl || artworkResult.key;
+        finalArtworkUrl = artworkResult.artworkUrl || getR2ArtworkUrl(artworkResult.key);
         artworkKey = artworkResult.key;
       }
 
@@ -234,7 +236,7 @@ export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
         language: language.trim() || undefined,
         artwork: finalArtworkUrl,
         artworkKey,
-        audioUrl: audioResult.streamUrl || audioResult.key,
+        audioUrl: audioResult.streamUrl || getR2AudioStreamUrl(audioResult.key),
         audioKey: audioResult.key,
         duration: audioDuration || 180,
         publicationStatus: status,
@@ -294,27 +296,27 @@ export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-2xl animate-fade-in overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 xs:p-3 sm:p-6 bg-black/85 backdrop-blur-2xl animate-fade-in overflow-y-auto">
       <div 
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-[32px] bg-[#121318]/95 border border-white/20 shadow-[0_32px_80px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.25)] overflow-hidden text-[#F5F5F7]"
+        className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-[24px] sm:rounded-[32px] bg-[#121318]/95 border border-white/20 shadow-[0_32px_80px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.25)] overflow-hidden text-[#F5F5F7]"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-6 py-5 border-b border-white/10 bg-white/[0.03]">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-cyan-500/20 to-blue-500/20 border border-cyan-500/30 flex items-center justify-center text-cyan-300 shadow-md">
-              <Cloud className="w-5 h-5" />
+        <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-5 border-b border-white/10 bg-white/[0.03]">
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-tr from-cyan-500/20 to-blue-500/20 border border-cyan-500/30 flex items-center justify-center text-cyan-300 shadow-md flex-shrink-0">
+              <Cloud className="w-4 h-4 sm:w-5 sm:h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-base font-semibold text-white tracking-wide font-['Outfit']">
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
+                <h3 className="text-sm sm:text-base font-semibold text-white tracking-wide font-['Outfit'] truncate">
                   WAVEN R2 Music Manager
                 </h3>
-                <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono font-medium border border-cyan-500/30">
+                <span className="text-[9px] sm:text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono font-medium border border-cyan-500/30 flex-shrink-0">
                   Bucket: waven
                 </span>
               </div>
-              <p className="text-xs text-[#989AA3]">
+              <p className="text-[11px] sm:text-xs text-[#989AA3] truncate">
                 Authorized Cloudflare R2 storage & Firestore catalog management
               </p>
             </div>
@@ -322,17 +324,18 @@ export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
 
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors text-[#989AA3] hover:text-white"
+            aria-label="Close manager"
+            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors text-[#989AA3] hover:text-white flex-shrink-0 ml-2"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Navigation Tabs */}
-        <div className="flex items-center gap-2 px-6 pt-4 border-b border-white/10 bg-white/[0.01]">
+        <div className="flex items-center gap-1.5 px-3 sm:px-6 pt-2.5 sm:pt-4 border-b border-white/10 bg-white/[0.01] overflow-x-auto no-scrollbar touch-pan-x select-none">
           <button
             onClick={() => setActiveTab('upload')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-xs font-semibold tracking-wide transition-all ${
+            className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-t-xl text-xs font-semibold tracking-wide whitespace-nowrap flex-shrink-0 transition-all ${
               activeTab === 'upload'
                 ? 'text-white border-b-2 border-cyan-400 bg-white/[0.06]'
                 : 'text-[#989AA3] hover:text-white hover:bg-white/[0.03]'
@@ -344,7 +347,7 @@ export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
 
           <button
             onClick={() => setActiveTab('catalog')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-xs font-semibold tracking-wide transition-all ${
+            className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-t-xl text-xs font-semibold tracking-wide whitespace-nowrap flex-shrink-0 transition-all ${
               activeTab === 'catalog'
                 ? 'text-white border-b-2 border-cyan-400 bg-white/[0.06]'
                 : 'text-[#989AA3] hover:text-white hover:bg-white/[0.03]'
@@ -356,7 +359,7 @@ export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
 
           <button
             onClick={() => setActiveTab('settings')}
-            className={`flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-xs font-semibold tracking-wide transition-all ${
+            className={`flex items-center gap-1.5 sm:gap-2 px-3 sm:px-4 py-2 sm:py-2.5 rounded-t-xl text-xs font-semibold tracking-wide whitespace-nowrap flex-shrink-0 transition-all ${
               activeTab === 'settings'
                 ? 'text-white border-b-2 border-cyan-400 bg-white/[0.06]'
                 : 'text-[#989AA3] hover:text-white hover:bg-white/[0.03]'
@@ -655,12 +658,13 @@ export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
                     return (
                       <div
                         key={track.id}
-                        className="p-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/10 flex items-center justify-between gap-3 transition-colors"
+                        className="p-2.5 sm:p-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/10 flex flex-col xs:flex-row xs:items-center justify-between gap-2.5 sm:gap-3 transition-colors min-w-0"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
                           {/* Play / Pause button */}
                           <button
                             onClick={() => playTrack(track, catalogTracks)}
+                            aria-label={isCurrent && isPlaying ? 'Pause track' : 'Play track'}
                             className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center flex-shrink-0 text-white transition-transform active:scale-95"
                           >
                             {isCurrent && isPlaying ? (
@@ -676,13 +680,13 @@ export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
                             className="w-10 h-10 rounded-xl object-cover border border-white/10 flex-shrink-0"
                           />
 
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2">
-                              <h5 className="text-xs font-semibold text-white truncate">
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
+                              <h5 className="text-xs font-semibold text-white truncate max-w-[160px] sm:max-w-xs">
                                 {track.title}
                               </h5>
                               <span 
-                                className={`text-[9px] px-1.5 py-0.2 rounded-full font-mono font-medium ${
+                                className={`text-[8px] sm:text-[9px] px-1.5 py-0.2 rounded-full font-mono font-medium ${
                                   isPublished
                                     ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
                                     : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
@@ -691,23 +695,24 @@ export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
                                 {isPublished ? 'Published' : 'Draft'}
                               </span>
                               {track.language && (
-                                <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-medium">
+                                <span className="text-[8px] sm:text-[9px] px-1.5 py-0.2 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-medium">
                                   {track.language}
                                 </span>
                               )}
                             </div>
-                            <p className="text-[11px] text-[#989AA3] truncate">
+                            <p className="text-[10px] sm:text-[11px] text-[#989AA3] truncate mt-0.5">
                               {track.artist} • {track.album} • {Math.floor(track.duration / 60)}:{(track.duration % 60).toString().padStart(2, '0')}
                             </p>
                           </div>
                         </div>
 
                         {/* Action Buttons */}
-                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                        <div className="flex items-center justify-end gap-1.5 flex-shrink-0 pt-1 xs:pt-0 border-t xs:border-t-0 border-white/5">
                           <button
                             onClick={() => handleTogglePublish(track)}
                             title={isPublished ? 'Unpublish (Make Draft)' : 'Publish Track'}
-                            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-[#989AA3] hover:text-white transition-colors"
+                            aria-label={isPublished ? 'Unpublish track' : 'Publish track'}
+                            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-[#989AA3] hover:text-white transition-colors active:scale-95"
                           >
                             {isPublished ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4 text-emerald-400" />}
                           </button>
@@ -715,7 +720,8 @@ export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
                           <button
                             onClick={() => handleDeleteTrack(track)}
                             title="Delete from R2 and Firestore"
-                            className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 transition-colors"
+                            aria-label="Delete track"
+                            className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 transition-colors active:scale-95"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>

@@ -10,7 +10,7 @@ export const AudioNoticeBanner: React.FC = () => {
   return (
     <aside 
       aria-label="Cloudflare R2 Audio Notice"
-      className="fixed top-20 left-1/2 -translate-x-1/2 z-50 max-w-lg w-[92%] animate-in fade-in slide-in-from-top-4 duration-300"
+      className="fixed top-14 sm:top-20 left-1/2 -translate-x-1/2 z-50 max-w-lg w-[92%] animate-in fade-in slide-in-from-top-4 duration-300"
     >
       <div className="flex items-start justify-between gap-3 p-3.5 rounded-2xl bg-[#14161f]/95 border border-cyan-500/30 backdrop-blur-2xl shadow-[0_16px_40px_rgba(0,0,0,0.6),inset_0_1px_1px_rgba(255,255,255,0.2)] text-xs text-[#F5F5F7]">
         <div className="flex items-start gap-2.5">

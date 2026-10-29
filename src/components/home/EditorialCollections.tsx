@@ -1,5 +1,4 @@
 import React from 'react';
-import { TRACKS } from '../../data/mockMusic';
 import { useAudio } from '../../context/AudioContext';
 import { AlbumArtwork } from '../glass/AlbumArtwork';
 import { Track } from '../../types/music';
@@ -9,136 +8,145 @@ interface EditorialCollectionsProps {
   onExploreAlbum: (album: any) => void;
 }
 
-export const EditorialCollections: React.FC<EditorialCollectionsProps> = ({
-  onSelectTrack,
-}) => {
-  const { history, playTrack } = useAudio();
+export const EditorialCollections: React.FC<EditorialCollectionsProps> = () => {
+  const { history, playTrack, catalogTracks } = useAudio();
 
-  const spatialSessions = TRACKS.filter((t) => t.spatialAudio).slice(0, 4);
-  const discoverTracks = [...TRACKS].reverse().slice(0, 4);
-  const rotationTracks = history.length > 0 ? history.slice(0, 4) : TRACKS.slice(0, 4);
+  // If there are no Cloudflare R2 tracks, do not display mock sections
+  if (catalogTracks.length === 0) {
+    return null;
+  }
+
+  const spatialSessions = catalogTracks.filter((t) => t.spatialAudio).slice(0, 4);
+  const discoverTracks = [...catalogTracks].reverse().slice(0, 4);
+  const rotationTracks = history.length > 0 ? history.slice(0, 4) : catalogTracks.slice(0, 4);
 
   return (
-    <div className="space-y-12 my-10">
+    <div className="space-y-8 sm:space-y-12 my-6 sm:my-10">
       {/* 1. Spatial Sessions */}
-      <section>
-        <div className="mb-4 px-1">
-          <h3 className="text-xl font-bold tracking-tight text-[#F5F5F7] font-['Outfit']">
-            Spatial Sessions
-          </h3>
-          <p className="text-xs text-[#989AA3] mt-0.5">
-            Atmospheric compositions mastered for headphone depth
-          </p>
-        </div>
+      {spatialSessions.length > 0 && (
+        <section>
+          <div className="mb-3 sm:mb-4 px-1">
+            <h3 className="text-lg sm:text-xl font-bold tracking-tight text-[#F5F5F7] font-['Outfit']">
+              Spatial Sessions
+            </h3>
+            <p className="text-xs text-[#989AA3] mt-0.5">
+              Atmospheric compositions mastered for headphone depth in Cloudflare R2
+            </p>
+          </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-4">
-          {spatialSessions.map((track) => (
-            <div
-              key={track.id}
-              onClick={() => playTrack(track)}
-              className="group relative p-3 rounded-[20px] bg-white/[0.035] hover:bg-white/[0.07] border border-white/[0.08] hover:border-white/20 backdrop-blur-xl transition-all duration-200 cursor-pointer shadow-glass-sm hover:-translate-y-1"
-            >
-              <div className="aspect-square w-full rounded-xl overflow-hidden mb-2.5">
-                <AlbumArtwork
-                  src={track.artwork}
-                  alt={track.title}
-                  size="md"
-                  className="w-full h-full rounded-xl"
-                  spatialAudio
-                  showHoverPlay
-                  onPlayClick={() => playTrack(track)}
-                />
+          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
+            {spatialSessions.map((track) => (
+              <div
+                key={track.id}
+                onClick={() => playTrack(track, spatialSessions)}
+                className="group relative p-2.5 sm:p-3 rounded-2xl sm:rounded-[20px] bg-white/[0.035] hover:bg-white/[0.07] border border-white/[0.08] hover:border-white/20 backdrop-blur-xl transition-all duration-200 cursor-pointer shadow-glass-sm active:scale-[0.98]"
+              >
+                <div className="aspect-square w-full rounded-xl overflow-hidden mb-2 sm:mb-2.5">
+                  <AlbumArtwork
+                    src={track.artwork}
+                    alt={track.title}
+                    size="md"
+                    className="w-full h-full rounded-[inherit]"
+                    spatialAudio
+                    showHoverPlay
+                    onPlayClick={() => playTrack(track, spatialSessions)}
+                  />
+                </div>
+                <h4 className="text-xs font-semibold text-[#F5F5F7] truncate group-hover:text-white transition-colors">
+                  {track.title}
+                </h4>
+                <p className="text-[10px] sm:text-[11px] text-[#989AA3] truncate mt-0.5">
+                  {track.artist}
+                </p>
               </div>
-              <h4 className="text-xs font-semibold text-[#F5F5F7] truncate group-hover:text-white transition-colors">
-                {track.title}
-              </h4>
-              <p className="text-[11px] text-[#989AA3] truncate mt-0.5">
-                {track.artist}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      )}
 
-      {/* 2. Recently Played / Your Rotation */}
-      <section>
-        <div className="mb-4 px-1">
-          <h3 className="text-xl font-bold tracking-tight text-[#F5F5F7] font-['Outfit']">
-            {history.length > 0 ? 'Recently Played' : 'Featured Rotation'}
-          </h3>
-          <p className="text-xs text-[#989AA3] mt-0.5">
-            {history.length > 0
-              ? 'Based on your listening history'
-              : 'Highlights from the WAVEN catalog'}
-          </p>
-        </div>
+      {/* 2. Recently Played / Rotation */}
+      {rotationTracks.length > 0 && (
+        <section>
+          <div className="mb-3 sm:mb-4 px-1">
+            <h3 className="text-lg sm:text-xl font-bold tracking-tight text-[#F5F5F7] font-['Outfit']">
+              {history.length > 0 ? 'Recently Played' : 'Featured R2 Masters'}
+            </h3>
+            <p className="text-xs text-[#989AA3] mt-0.5">
+              {history.length > 0
+                ? 'Based on your recent listening'
+                : 'Selected high-fidelity tracks stored in R2 bucket "waven"'}
+            </p>
+          </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-4">
-          {rotationTracks.map((track) => (
-            <div
-              key={track.id}
-              onClick={() => playTrack(track)}
-              className="group relative p-3 rounded-[20px] bg-white/[0.035] hover:bg-white/[0.07] border border-white/[0.08] hover:border-white/20 backdrop-blur-xl transition-all duration-200 cursor-pointer shadow-glass-sm hover:-translate-y-1"
-            >
-              <div className="aspect-square w-full rounded-xl overflow-hidden mb-2.5">
-                <AlbumArtwork
-                  src={track.artwork}
-                  alt={track.title}
-                  size="md"
-                  className="w-full h-full rounded-xl"
-                  showHoverPlay
-                  onPlayClick={() => playTrack(track)}
-                />
+          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
+            {rotationTracks.map((track) => (
+              <div
+                key={track.id}
+                onClick={() => playTrack(track, rotationTracks)}
+                className="group relative p-2.5 sm:p-3 rounded-2xl sm:rounded-[20px] bg-white/[0.035] hover:bg-white/[0.07] border border-white/[0.08] hover:border-white/20 backdrop-blur-xl transition-all duration-200 cursor-pointer shadow-glass-sm active:scale-[0.98]"
+              >
+                <div className="aspect-square w-full rounded-xl overflow-hidden mb-2 sm:mb-2.5">
+                  <AlbumArtwork
+                    src={track.artwork}
+                    alt={track.title}
+                    size="md"
+                    className="w-full h-full rounded-[inherit]"
+                    showHoverPlay
+                    onPlayClick={() => playTrack(track, rotationTracks)}
+                  />
+                </div>
+                <h4 className="text-xs font-semibold text-[#F5F5F7] truncate group-hover:text-white transition-colors">
+                  {track.title}
+                </h4>
+                <p className="text-[10px] sm:text-[11px] text-[#989AA3] truncate mt-0.5">
+                  {track.artist}
+                </p>
               </div>
-              <h4 className="text-xs font-semibold text-[#F5F5F7] truncate group-hover:text-white transition-colors">
-                {track.title}
-              </h4>
-              <p className="text-[11px] text-[#989AA3] truncate mt-0.5">
-                {track.artist}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      )}
 
-      {/* 3. Discover Something New */}
-      <section>
-        <div className="mb-4 px-1">
-          <h3 className="text-xl font-bold tracking-tight text-[#F5F5F7] font-['Outfit']">
-            More to Discover
-          </h3>
-          <p className="text-xs text-[#989AA3] mt-0.5">
-            Unexplored sounds and new releases
-          </p>
-        </div>
+      {/* 3. Discover More in R2 */}
+      {discoverTracks.length > 2 && (
+        <section>
+          <div className="mb-3 sm:mb-4 px-1">
+            <h3 className="text-lg sm:text-xl font-bold tracking-tight text-[#F5F5F7] font-['Outfit']">
+              More to Discover
+            </h3>
+            <p className="text-xs text-[#989AA3] mt-0.5">
+              Explore recently added releases in your R2 catalog
+            </p>
+          </div>
 
-        <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-4">
-          {discoverTracks.map((track) => (
-            <div
-              key={track.id}
-              onClick={() => playTrack(track)}
-              className="group relative p-3 rounded-[20px] bg-white/[0.035] hover:bg-white/[0.07] border border-white/[0.08] hover:border-white/20 backdrop-blur-xl transition-all duration-200 cursor-pointer shadow-glass-sm hover:-translate-y-1"
-            >
-              <div className="aspect-square w-full rounded-xl overflow-hidden mb-2.5">
-                <AlbumArtwork
-                  src={track.artwork}
-                  alt={track.title}
-                  size="md"
-                  className="w-full h-full rounded-xl"
-                  showHoverPlay
-                  onPlayClick={() => playTrack(track)}
-                />
+          <div className="grid grid-cols-2 sm:grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-4">
+            {discoverTracks.map((track) => (
+              <div
+                key={track.id}
+                onClick={() => playTrack(track, discoverTracks)}
+                className="group relative p-2.5 sm:p-3 rounded-2xl sm:rounded-[20px] bg-white/[0.035] hover:bg-white/[0.07] border border-white/[0.08] hover:border-white/20 backdrop-blur-xl transition-all duration-200 cursor-pointer shadow-glass-sm active:scale-[0.98]"
+              >
+                <div className="aspect-square w-full rounded-xl overflow-hidden mb-2 sm:mb-2.5">
+                  <AlbumArtwork
+                    src={track.artwork}
+                    alt={track.title}
+                    size="md"
+                    className="w-full h-full rounded-[inherit]"
+                    showHoverPlay
+                    onPlayClick={() => playTrack(track, discoverTracks)}
+                  />
+                </div>
+                <h4 className="text-xs font-semibold text-[#F5F5F7] truncate group-hover:text-white transition-colors">
+                  {track.title}
+                </h4>
+                <p className="text-[10px] sm:text-[11px] text-[#989AA3] truncate mt-0.5">
+                  {track.artist}
+                </p>
               </div>
-              <h4 className="text-xs font-semibold text-[#F5F5F7] truncate group-hover:text-white transition-colors">
-                {track.title}
-              </h4>
-              <p className="text-[11px] text-[#989AA3] truncate mt-0.5">
-                {track.artist}
-              </p>
-            </div>
-          ))}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 };
