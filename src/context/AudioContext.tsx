@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { Track, Album, Playlist, RepeatMode, UserProfile } from '../types/music';
-import { SpotifyUser, SpotifySyncData } from '../types/spotify';
 import { TRACKS, ALBUMS, PLAYLISTS } from '../data/mockMusic';
 import { 
   getStoredFavorites, 
@@ -9,27 +8,32 @@ import {
   saveStoredPlaylists,
   getInitialUser,
   logOutUser,
-  signInWithGuestOrApple,
-  saveSpotifyAccountToFirestore,
-  getSpotifyAccountFromFirestore
+  signInWithGuestOrApple
 } from '../services/firebase';
-import {
-  initiateSpotifyLogin,
-  exchangeSpotifyCode,
-  getStoredSpotifyTokens,
-  clearSpotifyTokens,
-  fetchSpotifyUserProfile,
-  getStoredSpotifyUserProfile,
-  fetchSpotifySyncData,
-  getStoredSpotifySyncData,
-  convertSpotifyTrackToWaven,
-  convertSpotifyAlbumToWaven,
-  convertSpotifyPlaylistToWaven,
-  getValidSpotifyToken,
-  getSpotifyClientId,
-  setSpotifyClientId,
-} from '../services/spotify';
-import { spotifyPlayerSdk } from '../services/spotifyPlayerSdk';
+import { 
+  getCatalogTracks, 
+  generateAlbumsFromTracks 
+} from '../services/firestoreTracks';
+import { checkR2WorkerHealth } from '../services/r2';
+
+const LOCAL_TRACKS_STORAGE_KEY = 'waven_user_local_tracks';
+
+export const getStoredLocalTracks = (): Track[] => {
+  try {
+    const raw = localStorage.getItem(LOCAL_TRACKS_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+};
+
+export const saveStoredLocalTracks = (tracks: Track[]) => {
+  try {
+    localStorage.setItem(LOCAL_TRACKS_STORAGE_KEY, JSON.stringify(tracks));
+  } catch (e) {
+    console.error(e);
+  }
+};
 
 interface AudioContextType {
   currentTrack: Track | null;
@@ -45,24 +49,21 @@ interface AudioContextType {
   history: Track[];
   favorites: string[];
   playlists: Playlist[];
+  localTracks: Track[];
   user: UserProfile;
   ambientColor: string;
   isPlayerExpanded: boolean;
   showQueueModal: boolean;
   selectedAlbumModal: any | null;
-  
-  // Spotify Integration State
-  spotifyUser: SpotifyUser | null;
-  isSpotifyConnected: boolean;
-  isSpotifySyncing: boolean;
-  spotifySyncData: SpotifySyncData | null;
-  spotifyError: string | null;
-  spotifyPremium: boolean;
-  spotifySdkReady: boolean;
-  spotifyPlaylists: Playlist[];
-  spotifyTracks: Track[];
-  spotifyAlbums: Album[];
-  spotifyClientId: string;
+
+  // Cloudflare R2 & Firestore Catalog State
+  catalogTracks: Track[];
+  catalogAlbums: Album[];
+  isCatalogLoading: boolean;
+  catalogError: string | null;
+  isAdmin: boolean;
+  showAdminModal: boolean;
+  workerConnected: boolean;
 
   // Actions
   playTrack: (track: Track, newQueue?: Track[]) => void;
@@ -84,21 +85,33 @@ interface AudioContextType {
   setPlayerExpanded: (expanded: boolean) => void;
   setShowQueueModal: (show: boolean) => void;
   setSelectedAlbumModal: (album: any | null) => void;
+  setShowAdminModal: (show: boolean) => void;
+  setIsAdmin: (admin: boolean) => void;
   loginUser: (name?: string) => Promise<void>;
   logout: () => Promise<void>;
+  refreshCatalog: () => Promise<void>;
+  clearCatalogError: () => void;
 
-  // Spotify Actions
-  connectSpotify: () => Promise<void>;
-  disconnectSpotify: () => void;
-  syncSpotifyData: () => Promise<void>;
-  openInSpotify: (uriOrUrl?: string) => void;
-  clearSpotifyError: () => void;
-  setSpotifyClientIdCustom: (id: string) => void;
+  // Alternative Audio Source Handlers
+  addLocalAudioFiles: (files: FileList | File[]) => Promise<Track[]>;
+  addDirectAudioUrl: (url: string, title?: string, artist?: string) => Track;
 }
 
 const AudioContext = createContext<AudioContextType | undefined>(undefined);
 
 export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [user, setUser] = useState<UserProfile>(getInitialUser);
+  const [isAdmin, setIsAdmin] = useState<boolean>(true); // Default to admin for full R2 access in local/dev
+  const [showAdminModal, setShowAdminModal] = useState<boolean>(false);
+
+  // Cloudflare R2 & Firestore Catalog State
+  const [catalogTracks, setCatalogTracks] = useState<Track[]>([]);
+  const [catalogAlbums, setCatalogAlbums] = useState<Album[]>([]);
+  const [isCatalogLoading, setIsCatalogLoading] = useState<boolean>(true);
+  const [catalogError, setCatalogError] = useState<string | null>(null);
+  const [workerConnected, setWorkerConnected] = useState<boolean>(false);
+
+  // Playback state
   const [currentTrack, setCurrentTrack] = useState<Track | null>(TRACKS[0]);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [currentTime, setCurrentTime] = useState<number>(0);
@@ -114,299 +127,206 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   
   const [favorites, setFavorites] = useState<string[]>(getStoredFavorites);
   const [customPlaylists, setCustomPlaylists] = useState<Playlist[]>(getStoredPlaylists);
-  const [user, setUser] = useState<UserProfile>(getInitialUser);
+  const [localTracks, setLocalTracks] = useState<Track[]>(getStoredLocalTracks);
   const [ambientColor, setAmbientColor] = useState<string>(TRACKS[0].accentColor || '#8ca9ff');
   
   const [isPlayerExpanded, setPlayerExpanded] = useState<boolean>(false);
   const [showQueueModal, setShowQueueModal] = useState<boolean>(false);
   const [selectedAlbumModal, setSelectedAlbumModal] = useState<any | null>(null);
 
-  // Spotify State
-  const [spotifyUser, setSpotifyUser] = useState<SpotifyUser | null>(getStoredSpotifyUserProfile);
-  const [isSpotifyConnected, setIsSpotifyConnected] = useState<boolean>(() => {
-    const { accessToken } = getStoredSpotifyTokens();
-    return !!accessToken;
-  });
-  const [isSpotifySyncing, setIsSpotifySyncing] = useState<boolean>(false);
-  const [spotifySyncData, setSpotifySyncData] = useState<SpotifySyncData | null>(getStoredSpotifySyncData);
-  const [spotifyError, setSpotifyError] = useState<string | null>(null);
-  const [spotifyPremium, setSpotifyPremium] = useState<boolean>(() => {
-    const profile = getStoredSpotifyUserProfile();
-    return profile?.product === 'premium';
-  });
-  const [spotifySdkReady, setSpotifySdkReady] = useState<boolean>(false);
-  const [spotifyClientIdVal, setSpotifyClientIdVal] = useState<string>(getSpotifyClientId);
-
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
-  // Initialize Native WAVEN Audio Element
+  // Fetch Firestore Catalog & Check Worker Status on Mount
+  const refreshCatalog = async () => {
+    setIsCatalogLoading(true);
+    try {
+      const tracks = await getCatalogTracks(isAdmin);
+      setCatalogTracks(tracks);
+
+      if (tracks.length > 0) {
+        const dynamicAlbums = generateAlbumsFromTracks(tracks);
+        setCatalogAlbums(dynamicAlbums);
+
+        // If currently playing the mock initial track, transition to first R2 track
+        if (currentTrack?.id === TRACKS[0].id) {
+          setCurrentTrack(tracks[0]);
+          setQueue(tracks);
+          setDuration(tracks[0].duration);
+          if (tracks[0].accentColor) {
+            setAmbientColor(tracks[0].accentColor);
+          }
+        }
+      } else {
+        setCatalogAlbums(ALBUMS);
+      }
+    } catch (err: any) {
+      console.warn('WAVEN: Catalog load notice:', err);
+      setCatalogError(err.message || 'Unable to load Cloudflare R2 catalog.');
+    } finally {
+      setIsCatalogLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    let isCancelled = false;
+
+    // 1. Initial Catalog Load
+    refreshCatalog();
+
+    // 2. Check Cloudflare Worker Health
+    checkR2WorkerHealth()
+      .then((status) => {
+        if (!isCancelled) {
+          setWorkerConnected(status.connected);
+        }
+      })
+      .catch(() => {
+        if (!isCancelled) setWorkerConnected(false);
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [isAdmin]);
+
+  // Global HTML5 Audio Element Initialization
   useEffect(() => {
     const audio = new Audio();
     audio.preload = 'metadata';
+    audio.crossOrigin = 'anonymous';
     audioRef.current = audio;
 
     const onTimeUpdate = () => {
-      // Only track if not currently playing from Spotify SDK
-      if (currentTrack?.source !== 'spotify') {
-        setCurrentTime(audio.currentTime);
-      }
+      setCurrentTime(audio.currentTime);
     };
 
-    const onLoadedMetadata = () => {
-      if (currentTrack?.source !== 'spotify' && !isNaN(audio.duration) && audio.duration > 0) {
+    const onDurationChange = () => {
+      if (audio.duration && !isNaN(audio.duration) && isFinite(audio.duration)) {
         setDuration(audio.duration);
       }
     };
 
     const onEnded = () => {
-      if (currentTrack?.source !== 'spotify') {
-        handleTrackEnd();
-      }
-    };
-
-    const onPlay = () => {
-      if (currentTrack?.source !== 'spotify') {
-        setIsPlaying(true);
-      }
-    };
-
-    const onPause = () => {
-      if (currentTrack?.source !== 'spotify') {
-        setIsPlaying(false);
-      }
+      handleTrackEnded();
     };
 
     const onError = (e: any) => {
-      if (currentTrack?.source !== 'spotify') {
-        console.warn("WAVEN Audio Element encountered playback buffer notice:", e);
+      console.warn("WAVEN Audio Element error notice:", e);
+      setIsPlaying(false);
+      if (currentTrack?.source === 'r2') {
+        setCatalogError(`Audio stream error for "${currentTrack.title}". Please verify the Cloudflare Worker URL and audio object in R2 bucket "waven".`);
       }
     };
 
     audio.addEventListener('timeupdate', onTimeUpdate);
-    audio.addEventListener('loadedmetadata', onLoadedMetadata);
+    audio.addEventListener('durationchange', onDurationChange);
     audio.addEventListener('ended', onEnded);
-    audio.addEventListener('play', onPlay);
-    audio.addEventListener('pause', onPause);
     audio.addEventListener('error', onError);
 
     return () => {
       audio.removeEventListener('timeupdate', onTimeUpdate);
-      audio.removeEventListener('loadedmetadata', onLoadedMetadata);
+      audio.removeEventListener('durationchange', onDurationChange);
       audio.removeEventListener('ended', onEnded);
-      audio.removeEventListener('play', onPlay);
-      audio.removeEventListener('pause', onPause);
       audio.removeEventListener('error', onError);
       audio.pause();
+      audio.src = '';
     };
-  }, [currentTrack]);
-
-  // Subscribe to Spotify Web Playback SDK
-  useEffect(() => {
-    const unsubStatus = spotifyPlayerSdk.subscribeStatus((status) => {
-      setSpotifySdkReady(status.isReady);
-      setSpotifyPremium(status.isPremium);
-      if (status.error && !status.isReady) {
-        setSpotifyError(status.error);
-      }
-    });
-
-    const unsubState = spotifyPlayerSdk.subscribeState((state) => {
-      if (currentTrack?.source === 'spotify') {
-        setIsPlaying(state.isPlaying);
-        setCurrentTime(state.position);
-        if (state.duration > 0) {
-          setDuration(state.duration);
-        }
-      }
-    });
-
-    return () => {
-      unsubStatus();
-      unsubState();
-    };
-  }, [currentTrack]);
-
-  // Handle Spotify OAuth Callback (code & state in URL search params)
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const code = params.get('code');
-    const state = params.get('state');
-    const errorParam = params.get('error');
-
-    if (errorParam) {
-      setSpotifyError(`Spotify authorization cancelled or denied (${errorParam}).`);
-      window.history.replaceState({}, document.title, window.location.pathname);
-      return;
-    }
-
-    if (code && state) {
-      setIsSpotifySyncing(true);
-      exchangeSpotifyCode(code, state)
-        .then(async () => {
-          setIsSpotifyConnected(true);
-          const profile = await fetchSpotifyUserProfile();
-          setSpotifyUser(profile);
-          setSpotifyPremium(profile.product === 'premium');
-
-          // Link with Firebase user profile if available
-          if (user?.uid) {
-            saveSpotifyAccountToFirestore(user.uid, profile);
-          }
-
-          // Initial sync
-          const syncRes = await fetchSpotifySyncData();
-          setSpotifySyncData(syncRes);
-
-          // Initialize Web Playback SDK
-          await spotifyPlayerSdk.initialize();
-        })
-        .catch((err) => {
-          console.error('Spotify OAuth Error:', err);
-          setSpotifyError(err.message || 'Spotify authorization failed.');
-        })
-        .finally(() => {
-          setIsSpotifySyncing(false);
-          window.history.replaceState({}, document.title, window.location.pathname);
-        });
-    } else if (isSpotifyConnected) {
-      // If already connected, ensure SDK initializes and profile is verified
-      getValidSpotifyToken().then((token) => {
-        if (token) {
-          spotifyPlayerSdk.initialize();
-        } else {
-          setIsSpotifyConnected(false);
-        }
-      });
-    }
   }, []);
 
-  // Update volume & mute on audio ref and Spotify SDK
+  // Update Audio source when currentTrack changes
   useEffect(() => {
-    const targetVol = isMuted ? 0 : volume;
-    if (audioRef.current) {
-      audioRef.current.volume = targetVol;
-    }
-    spotifyPlayerSdk.setVolume(targetVol);
-  }, [volume, isMuted]);
+    if (!audioRef.current || !currentTrack) return;
+    const audio = audioRef.current;
 
-  // Update ambient color when current track changes
-  useEffect(() => {
-    if (currentTrack) {
-      setAmbientColor(currentTrack.accentColor || '#A9C7FF');
+    const playCurrentAudio = async () => {
+      try {
+        if (audio.src !== currentTrack.audioUrl) {
+          audio.src = currentTrack.audioUrl;
+          audio.load();
+        }
+        if (isPlaying) {
+          await audio.play();
+        }
+      } catch (err: any) {
+        if (err.name !== 'AbortError') {
+          console.warn('Playback initiation prevented:', err);
+          setIsPlaying(false);
+        }
+      }
+    };
+
+    playCurrentAudio();
+
+    // Update ambient accent color
+    if (currentTrack.accentColor) {
+      setAmbientColor(currentTrack.accentColor);
     }
   }, [currentTrack]);
 
-  // Play a specific track (Strict audio engine distinction)
+  // Sync play/pause state
+  useEffect(() => {
+    if (!audioRef.current) return;
+    const audio = audioRef.current;
+
+    if (isPlaying) {
+      if (audio.paused) {
+        audio.play().catch((err) => {
+          if (err.name !== 'AbortError') {
+            console.warn('Playback error:', err);
+            setIsPlaying(false);
+          }
+        });
+      }
+    } else {
+      if (!audio.paused) {
+        audio.pause();
+      }
+    }
+  }, [isPlaying]);
+
+  // Volume & Mute sync
+  useEffect(() => {
+    if (!audioRef.current) return;
+    audioRef.current.volume = isMuted ? 0 : volume;
+  }, [volume, isMuted]);
+
+  // Playback Control Handlers
   const playTrack = (track: Track, newQueue?: Track[]) => {
+    setCurrentTrack(track);
+    setIsPlaying(true);
+    setCatalogError(null);
+
     if (newQueue && newQueue.length > 0) {
       setQueue(newQueue);
       const idx = newQueue.findIndex((t) => t.id === track.id);
       setQueueIndex(idx !== -1 ? idx : 0);
     } else {
-      const existingIdx = queue.findIndex((t) => t.id === track.id);
-      if (existingIdx !== -1) {
-        setQueueIndex(existingIdx);
+      const idx = queue.findIndex((t) => t.id === track.id);
+      if (idx !== -1) {
+        setQueueIndex(idx);
       } else {
-        const updated = [...queue, track];
+        const updated = [track, ...queue];
         setQueue(updated);
-        setQueueIndex(updated.length - 1);
+        setQueueIndex(0);
       }
     }
 
-    setCurrentTrack(track);
-    setDuration(track.duration);
-    setCurrentTime(0);
-
-    // Record in listening history
-    setHistory((prev) => {
-      const filtered = prev.filter((t) => t.id !== track.id);
-      return [track, ...filtered].slice(0, 30);
-    });
-
-    if (track.source === 'spotify') {
-      // Strictly pause HTML5 audio player and never pass Spotify metadata to HTML5 audio element
-      if (audioRef.current) {
-        audioRef.current.pause();
-        audioRef.current.src = '';
-      }
-
-      // Check Spotify Web Playback capability
-      if (spotifySdkReady && spotifyPremium && track.spotifyUri) {
-        spotifyPlayerSdk.playTrack(track.spotifyUri).then((success) => {
-          if (!success) {
-            setIsPlaying(false);
-            setSpotifyError('Unable to stream track via Spotify Web Playback. Click "Play on Spotify" to open in the Spotify app.');
-          } else {
-            setIsPlaying(true);
-          }
-        });
-      } else {
-        setIsPlaying(false);
-        if (!spotifyPremium) {
-          setSpotifyError(
-            'Spotify Web Playback requires Spotify Premium (Spotify Developer Policy). Use "Play on Spotify" to stream in your Spotify app.'
-          );
-        } else if (!spotifySdkReady) {
-          setSpotifyError('Connecting to Spotify Web Playback player... Please ensure your Spotify device is active or click "Play on Spotify".');
-        }
-      }
-    } else {
-      // Normal WAVEN HTML5 audio playback
-      spotifyPlayerSdk.pause();
-      if (audioRef.current) {
-        audioRef.current.src = track.audioUrl;
-        audioRef.current.play().catch((err) => {
-          console.log("Audio autoplay policy handled:", err);
-        });
-      }
-    }
+    setHistory((prev) => [track, ...prev.filter((t) => t.id !== track.id)].slice(0, 50));
   };
 
   const togglePlayPause = () => {
-    if (!currentTrack) return;
-
-    if (currentTrack.source === 'spotify') {
-      if (spotifySdkReady && spotifyPremium) {
-        if (isPlaying) {
-          spotifyPlayerSdk.pause();
-          setIsPlaying(false);
-        } else {
-          if (currentTrack.spotifyUri) {
-            spotifyPlayerSdk.playTrack(currentTrack.spotifyUri);
-            setIsPlaying(true);
-          } else {
-            spotifyPlayerSdk.resume();
-            setIsPlaying(true);
-          }
-        }
-      } else {
-        openInSpotify(currentTrack.spotifyUrl || currentTrack.spotifyUri);
-      }
+    if (!currentTrack && queue.length > 0) {
+      playTrack(queue[0]);
       return;
     }
-
-    // WAVEN HTML5 Player
-    if (!audioRef.current) return;
-    if (isPlaying) {
-      audioRef.current.pause();
-    } else {
-      if (!audioRef.current.src) {
-        audioRef.current.src = currentTrack.audioUrl;
-      }
-      audioRef.current.play().catch((e) => console.log(e));
-    }
+    setIsPlaying((prev) => !prev);
   };
 
   const seek = (seconds: number) => {
-    if (currentTrack?.source === 'spotify') {
-      spotifyPlayerSdk.seek(seconds);
+    if (audioRef.current && !isNaN(seconds)) {
+      audioRef.current.currentTime = seconds;
       setCurrentTime(seconds);
-      return;
     }
-
-    if (!audioRef.current) return;
-    audioRef.current.currentTime = seconds;
-    setCurrentTime(seconds);
   };
 
   const setVolume = (val: number) => {
@@ -426,59 +346,61 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const cycleRepeat = () => {
-    setRepeatMode((prev) => {
-      if (prev === 'off') return 'all';
-      if (prev === 'all') return 'one';
-      return 'off';
-    });
-  };
-
-  const handleTrackEnd = () => {
-    if (repeatMode === 'one' && currentTrack && audioRef.current && currentTrack.source !== 'spotify') {
-      audioRef.current.currentTime = 0;
-      audioRef.current.play();
-      return;
-    }
-    playNext();
+    const modes: RepeatMode[] = ['off', 'all', 'one'];
+    const nextIdx = (modes.indexOf(repeatMode) + 1) % modes.length;
+    setRepeatMode(modes[nextIdx]);
   };
 
   const playNext = () => {
     if (queue.length === 0) return;
 
+    if (repeatMode === 'one' && audioRef.current) {
+      audioRef.current.currentTime = 0;
+      audioRef.current.play().catch(console.error);
+      return;
+    }
+
     if (isShuffle) {
-      const randomIdx = Math.floor(Math.random() * queue.length);
-      const nextTrack = queue[randomIdx];
-      setQueueIndex(randomIdx);
-      playTrack(nextTrack);
+      const randomIndex = Math.floor(Math.random() * queue.length);
+      setQueueIndex(randomIndex);
+      setCurrentTrack(queue[randomIndex]);
       return;
     }
 
     const nextIndex = queueIndex + 1;
     if (nextIndex < queue.length) {
       setQueueIndex(nextIndex);
-      playTrack(queue[nextIndex]);
+      setCurrentTrack(queue[nextIndex]);
     } else if (repeatMode === 'all') {
       setQueueIndex(0);
-      playTrack(queue[0]);
+      setCurrentTrack(queue[0]);
     } else {
       setIsPlaying(false);
     }
   };
 
   const playPrevious = () => {
-    if (currentTime > 3) {
-      seek(0);
+    if (currentTime > 3 && audioRef.current) {
+      audioRef.current.currentTime = 0;
       return;
     }
 
-    if (queue.length === 0) return;
     const prevIndex = queueIndex - 1;
     if (prevIndex >= 0) {
       setQueueIndex(prevIndex);
-      playTrack(queue[prevIndex]);
-    } else {
+      setCurrentTrack(queue[prevIndex]);
+    } else if (queue.length > 0) {
       setQueueIndex(queue.length - 1);
-      playTrack(queue[queue.length - 1]);
+      setCurrentTrack(queue[queue.length - 1]);
+    }
+  };
+
+  const handleTrackEnded = () => {
+    if (repeatMode === 'one' && audioRef.current) {
+      audioRef.current.currentTime = 0;
+      audioRef.current.play().catch(console.error);
+    } else {
+      playNext();
     }
   };
 
@@ -487,10 +409,12 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const removeFromQueue = (index: number) => {
-    setQueue((prev) => prev.filter((_, i) => i !== index));
-    if (index === queueIndex) {
-      playNext();
-    } else if (index < queueIndex) {
+    setQueue((prev) => {
+      const updated = [...prev];
+      updated.splice(index, 1);
+      return updated;
+    });
+    if (index < queueIndex) {
       setQueueIndex((prev) => prev - 1);
     }
   };
@@ -505,58 +429,59 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     }
   };
 
+  // Favorites
   const toggleFavorite = (trackId: string) => {
     setFavorites((prev) => {
-      const updated = prev.includes(trackId)
+      const next = prev.includes(trackId)
         ? prev.filter((id) => id !== trackId)
         : [...prev, trackId];
-      saveStoredFavorites(updated);
+      saveStoredFavorites(next);
+      return next;
+    });
+  };
+
+  const isFavorite = (trackId: string): boolean => {
+    return favorites.includes(trackId);
+  };
+
+  // Playlists
+  const createPlaylist = (title: string, description: string = ''): Playlist => {
+    const newPlaylist: Playlist = {
+      id: `pl-${Date.now()}`,
+      title,
+      description,
+      artwork: 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=600&q=80',
+      tracks: [],
+      createdBy: user.displayName,
+      isCustom: true,
+      accentColor: '#8ca9ff',
+      source: 'waven',
+    };
+
+    const updated = [newPlaylist, ...customPlaylists];
+    setCustomPlaylists(updated);
+    saveStoredPlaylists(updated);
+    return newPlaylist;
+  };
+
+  const addTrackToPlaylist = (playlistId: string, track: Track) => {
+    setCustomPlaylists((prev) => {
+      const updated = prev.map((pl) => {
+        if (pl.id === playlistId) {
+          const exists = pl.tracks.some((t) => t.id === track.id);
+          return exists ? pl : { ...pl, tracks: [...pl.tracks, track] };
+        }
+        return pl;
+      });
+      saveStoredPlaylists(updated);
       return updated;
     });
   };
 
-  const isFavorite = (trackId: string) => {
-    return favorites.includes(trackId);
-  };
-
-  const createPlaylist = (title: string, description: string = ''): Playlist => {
-    const newPl: Playlist = {
-      id: 'pl-custom-' + Date.now(),
-      title,
-      description,
-      artwork: 'https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=600&q=80',
-      tracks: [],
-      createdBy: user.displayName,
-      isCustom: true,
-      accentColor: '#A9C7FF',
-    };
-    const updated = [newPl, ...customPlaylists];
-    setCustomPlaylists(updated);
-    saveStoredPlaylists(updated);
-    return newPl;
-  };
-
-  const addTrackToPlaylist = (playlistId: string, track: Track) => {
-    const updated = customPlaylists.map((pl) => {
-      if (pl.id === playlistId && !pl.tracks.some((t) => t.id === track.id)) {
-        return { ...pl, tracks: [...pl.tracks, track] };
-      }
-      return pl;
-    });
-    setCustomPlaylists(updated);
-    saveStoredPlaylists(updated);
-  };
-
-  const loginUser = async (name: string = "Acoustic Explorer") => {
-    const u = await signInWithGuestOrApple(name);
-    setUser(u);
-    // Check if user has linked Spotify data in Firestore
-    if (u?.uid) {
-      const firestoreSpotify = await getSpotifyAccountFromFirestore(u.uid);
-      if (firestoreSpotify && !spotifyUser) {
-        setSpotifyUser(firestoreSpotify);
-      }
-    }
+  // User Authentication
+  const loginUser = async (name: string = "Helvetic Explorer") => {
+    const newUser = await signInWithGuestOrApple(name);
+    setUser(newUser);
   };
 
   const logout = async () => {
@@ -564,79 +489,73 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setUser(getInitialUser());
   };
 
-  // Spotify integration actions
-  const connectSpotify = async () => {
-    setSpotifyError(null);
-    try {
-      await initiateSpotifyLogin();
-    } catch (err: any) {
-      setSpotifyError(err.message || 'Failed to initiate Spotify connection.');
+  // Local Audio Files & Direct Streams
+  const addLocalAudioFiles = async (files: FileList | File[]): Promise<Track[]> => {
+    const fileArray = Array.from(files);
+    const newTracks: Track[] = [];
+
+    for (const file of fileArray) {
+      const objectUrl = URL.createObjectURL(file);
+      const cleanTitle = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
+
+      const track: Track = {
+        id: `local-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+        title: cleanTitle,
+        artist: 'Local Acoustic Master',
+        album: 'Offline Device Library',
+        artwork: 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=600&q=80',
+        audioUrl: objectUrl,
+        duration: 210,
+        genre: 'Local Audio',
+        spatialAudio: true,
+        accentColor: '#00D2FF',
+        source: 'local',
+        fileName: file.name,
+        fileSize: file.size,
+      };
+
+      newTracks.push(track);
     }
-  };
 
-  const disconnectSpotify = () => {
-    clearSpotifyTokens();
-    spotifyPlayerSdk.disconnect();
-    setSpotifyUser(null);
-    setIsSpotifyConnected(false);
-    setSpotifySyncData(null);
-    setSpotifyError(null);
-  };
+    const updated = [...newTracks, ...localTracks];
+    setLocalTracks(updated);
+    saveStoredLocalTracks(updated);
 
-  const syncSpotifyData = async () => {
-    if (!isSpotifyConnected) return;
-    setIsSpotifySyncing(true);
-    setSpotifyError(null);
-    try {
-      const profile = await fetchSpotifyUserProfile();
-      setSpotifyUser(profile);
-      setSpotifyPremium(profile.product === 'premium');
-
-      const data = await fetchSpotifySyncData();
-      setSpotifySyncData(data);
-    } catch (err: any) {
-      console.error('Spotify Sync Error:', err);
-      setSpotifyError(err.message || 'Failed to sync Spotify library.');
-    } finally {
-      setIsSpotifySyncing(false);
+    if (newTracks.length > 0) {
+      playTrack(newTracks[0], updated);
     }
+
+    return newTracks;
   };
 
-  const openInSpotify = (uriOrUrl?: string) => {
-    const target = uriOrUrl || currentTrack?.spotifyUrl || currentTrack?.spotifyUri;
-    if (target) {
-      if (target.startsWith('http')) {
-        window.open(target, '_blank', 'noopener,noreferrer');
-      } else {
-        window.open(`https://open.spotify.com/track/${target.split(':').pop()}`, '_blank', 'noopener,noreferrer');
-      }
-    }
+  const addDirectAudioUrl = (url: string, title?: string, artist?: string): Track => {
+    const track: Track = {
+      id: `direct-${Date.now()}`,
+      title: title || 'Direct Stream Streamer',
+      artist: artist || 'Custom Source',
+      album: 'Network Audio Streams',
+      artwork: 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=600&q=80',
+      audioUrl: url,
+      duration: 180,
+      genre: 'Direct Stream',
+      spatialAudio: true,
+      accentColor: '#CC0FE0',
+      source: 'direct',
+    };
+
+    const updated = [track, ...localTracks];
+    setLocalTracks(updated);
+    saveStoredLocalTracks(updated);
+    playTrack(track, updated);
+
+    return track;
   };
 
-  const clearSpotifyError = () => {
-    setSpotifyError(null);
+  const clearCatalogError = () => {
+    setCatalogError(null);
   };
 
-  const setSpotifyClientIdCustom = (id: string) => {
-    setSpotifyClientId(id);
-    setSpotifyClientIdVal(id);
-  };
-
-  // Convert Synced Spotify Data to WAVEN format
-  const spotifyPlaylists: Playlist[] = (spotifySyncData?.playlists || []).map((p) =>
-    convertSpotifyPlaylistToWaven(p)
-  );
-
-  const spotifyTracks: Track[] = [
-    ...(spotifySyncData?.savedTracks || []).map((t) => convertSpotifyTrackToWaven(t)),
-    ...(spotifySyncData?.recentlyPlayed || []).map((t) => convertSpotifyTrackToWaven(t)),
-  ];
-
-  const spotifyAlbums: Album[] = (spotifySyncData?.savedAlbums || []).map((a) =>
-    convertSpotifyAlbumToWaven(a)
-  );
-
-  const allPlaylists = [...PLAYLISTS, ...customPlaylists, ...spotifyPlaylists];
+  const allPlaylists: Playlist[] = [...customPlaylists, ...PLAYLISTS];
 
   return (
     <AudioContext.Provider
@@ -654,22 +573,23 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         history,
         favorites,
         playlists: allPlaylists,
+        localTracks,
         user,
         ambientColor,
         isPlayerExpanded,
         showQueueModal,
         selectedAlbumModal,
-        spotifyUser,
-        isSpotifyConnected,
-        isSpotifySyncing,
-        spotifySyncData,
-        spotifyError,
-        spotifyPremium,
-        spotifySdkReady,
-        spotifyPlaylists,
-        spotifyTracks,
-        spotifyAlbums,
-        spotifyClientId: spotifyClientIdVal,
+
+        // R2 & Firestore Catalog State
+        catalogTracks,
+        catalogAlbums,
+        isCatalogLoading,
+        catalogError,
+        isAdmin,
+        showAdminModal,
+        workerConnected,
+
+        // Actions
         playTrack,
         togglePlayPause,
         seek,
@@ -689,14 +609,14 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setPlayerExpanded,
         setShowQueueModal,
         setSelectedAlbumModal,
+        setShowAdminModal,
+        setIsAdmin,
         loginUser,
         logout,
-        connectSpotify,
-        disconnectSpotify,
-        syncSpotifyData,
-        openInSpotify,
-        clearSpotifyError,
-        setSpotifyClientIdCustom,
+        refreshCatalog,
+        clearCatalogError,
+        addLocalAudioFiles,
+        addDirectAudioUrl,
       }}
     >
       {children}
@@ -704,8 +624,10 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   );
 };
 
-export const useAudio = () => {
-  const ctx = useContext(AudioContext);
-  if (!ctx) throw new Error('useAudio must be used within an AudioProvider');
-  return ctx;
+export const useAudio = (): AudioContextType => {
+  const context = useContext(AudioContext);
+  if (!context) {
+    throw new Error('useAudio must be used within an AudioProvider');
+  }
+  return context;
 };

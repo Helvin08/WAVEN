@@ -1,0 +1,14 @@
+name = "waven-r2-worker"
+main = "src/index.ts"
+compatibility_date = "2024-04-01"
+
+# Cloudflare R2 bucket binding
+# Requirement: Bucket name: "waven", Binding name: "WAVEN_BUCKET"
+[[r2_buckets]]
+binding = "WAVEN_BUCKET"
+bucket_name = "waven"
+
+[vars]
+# Admin authentication key used to authorize track uploads and deletions
+ADMIN_API_KEY = "waven-admin-secret-key-change-me"
+CORS_ALLOW_ORIGIN = "*"

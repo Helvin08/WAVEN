@@ -1,0 +1,823 @@
+import React, { useState, useRef, useEffect } from 'react';
+import { 
+  X, 
+  Upload, 
+  Music2, 
+  Image as ImageIcon, 
+  CheckCircle2, 
+  AlertCircle, 
+  Trash2, 
+  Eye, 
+  EyeOff, 
+  Play, 
+  Pause, 
+  RefreshCw, 
+  ShieldCheck, 
+  Cloud, 
+  Sliders,
+  Sparkles,
+  ExternalLink
+} from 'lucide-react';
+import { useAudio } from '../../context/AudioContext';
+import { Track } from '../../types/music';
+import { 
+  uploadR2File, 
+  deleteR2TrackFiles, 
+  checkR2WorkerHealth, 
+  getR2WorkerUrl, 
+  setStoredR2WorkerUrl, 
+  getR2AdminKey, 
+  setStoredR2AdminKey,
+  WorkerHealthStatus
+} from '../../services/r2';
+import { 
+  saveTrackToFirestore, 
+  deleteTrackFromFirestore, 
+  toggleTrackPublication, 
+  updateTrackInFirestore 
+} from '../../services/firestoreTracks';
+
+interface AdminTrackManagerModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+}
+
+export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
+  isOpen,
+  onClose,
+}) => {
+  const { 
+    catalogTracks, 
+    refreshCatalog, 
+    playTrack, 
+    currentTrack, 
+    isPlaying 
+  } = useAudio();
+
+  const [activeTab, setActiveTab] = useState<'upload' | 'catalog' | 'settings'>('upload');
+
+  // Form State
+  const [title, setTitle] = useState('');
+  const [artist, setArtist] = useState('');
+  const [album, setAlbum] = useState('');
+  const [genre, setGenre] = useState('Electronic');
+  const [language, setLanguage] = useState('');
+  const [spatialAudio, setSpatialAudio] = useState(true);
+  const [status, setStatus] = useState<'published' | 'draft'>('published');
+
+  const [audioFile, setAudioFile] = useState<File | null>(null);
+  const [artworkFile, setArtworkFile] = useState<File | null>(null);
+  const [artworkPreview, setArtworkPreview] = useState<string | null>(null);
+  const [audioDuration, setAudioDuration] = useState<number>(0);
+
+  // Upload progress & feedback
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [uploadPhase, setUploadPhase] = useState<string>('');
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  // Worker Settings State
+  const [workerUrl, setWorkerUrl] = useState(getR2WorkerUrl);
+  const [adminKey, setAdminKey] = useState(getR2AdminKey);
+  const [workerStatus, setWorkerStatus] = useState<WorkerHealthStatus | null>(null);
+  const [isCheckingWorker, setIsCheckingWorker] = useState(false);
+
+  const audioInputRef = useRef<HTMLInputElement>(null);
+  const artworkInputRef = useRef<HTMLInputElement>(null);
+
+  // Check worker health on mount/settings open
+  useEffect(() => {
+    if (isOpen) {
+      handleTestWorker();
+    }
+  }, [isOpen]);
+
+  const handleTestWorker = async () => {
+    setIsCheckingWorker(true);
+    try {
+      const res = await checkR2WorkerHealth();
+      setWorkerStatus(res);
+    } finally {
+      setIsCheckingWorker(false);
+    }
+  };
+
+  const handleSaveSettings = () => {
+    setStoredR2WorkerUrl(workerUrl);
+    setStoredR2AdminKey(adminKey);
+    handleTestWorker();
+    setSuccessMessage('Cloudflare Worker settings saved successfully.');
+    setTimeout(() => setSuccessMessage(null), 3500);
+  };
+
+  // Audio file selection
+  const handleAudioSelect = (file: File) => {
+    const validExtensions = ['.mp3', '.wav', '.m4a', '.aac', '.flac', '.ogg'];
+    const lowerName = file.name.toLowerCase();
+    const isValid = validExtensions.some((ext) => lowerName.endsWith(ext));
+
+    if (!isValid) {
+      setErrorMessage('Please select a valid audio file (MP3, WAV, or M4A).');
+      return;
+    }
+
+    if (file.size > 75 * 1024 * 1024) {
+      setErrorMessage('Audio file exceeds the maximum 75MB limit.');
+      return;
+    }
+
+    setErrorMessage(null);
+    setAudioFile(file);
+
+    // Auto-fill title from filename if empty
+    if (!title) {
+      const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
+      setTitle(cleanName);
+    }
+
+    // Auto-detect duration using browser audio element
+    const objectUrl = URL.createObjectURL(file);
+    const tempAudio = new Audio(objectUrl);
+    tempAudio.onloadedmetadata = () => {
+      if (tempAudio.duration && !isNaN(tempAudio.duration)) {
+        setAudioDuration(Math.round(tempAudio.duration));
+      }
+      URL.revokeObjectURL(objectUrl);
+    };
+  };
+
+  // Artwork file selection
+  const handleArtworkSelect = (file: File) => {
+    const validExtensions = ['.jpg', '.jpeg', '.png', '.webp'];
+    const lowerName = file.name.toLowerCase();
+    const isValid = validExtensions.some((ext) => lowerName.endsWith(ext));
+
+    if (!isValid) {
+      setErrorMessage('Please select a valid artwork image (JPG, PNG, or WebP).');
+      return;
+    }
+
+    if (file.size > 15 * 1024 * 1024) {
+      setErrorMessage('Artwork file exceeds the maximum 15MB limit.');
+      return;
+    }
+
+    setErrorMessage(null);
+    setArtworkFile(file);
+    setArtworkPreview(URL.createObjectURL(file));
+  };
+
+  // Reset form
+  const resetForm = () => {
+    setTitle('');
+    setArtist('');
+    setAlbum('');
+    setGenre('Electronic');
+    setLanguage('');
+    setAudioFile(null);
+    setArtworkFile(null);
+    setArtworkPreview(null);
+    setAudioDuration(0);
+    setUploadProgress(0);
+    setUploadPhase('');
+    setErrorMessage(null);
+  };
+
+  // Upload handler
+  const handleUploadSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!audioFile) {
+      setErrorMessage('Please select an audio file (MP3, WAV, or M4A).');
+      return;
+    }
+    if (!title.trim()) {
+      setErrorMessage('Please enter a track title.');
+      return;
+    }
+
+    setIsUploading(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setUploadProgress(10);
+    setUploadPhase('Uploading audio to Cloudflare R2 bucket "waven"...');
+
+    try {
+      // 1. Upload audio to Cloudflare R2
+      const audioResult = await uploadR2File(audioFile, 'audio', (pct) => {
+        setUploadProgress(Math.round(pct * 0.6));
+      });
+
+      // 2. Upload artwork if present, or use default Apple Liquid Glass artwork
+      let finalArtworkUrl = 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1000&q=85';
+      let artworkKey: string | undefined = undefined;
+
+      if (artworkFile) {
+        setUploadPhase('Uploading album artwork to Cloudflare R2...');
+        const artworkResult = await uploadR2File(artworkFile, 'artwork', (pct) => {
+          setUploadProgress(60 + Math.round(pct * 0.3));
+        });
+        finalArtworkUrl = artworkResult.artworkUrl || artworkResult.key;
+        artworkKey = artworkResult.key;
+      }
+
+      setUploadPhase('Saving track metadata to Firestore...');
+      setUploadProgress(95);
+
+      // 3. Save track metadata to Firestore
+      const newTrack: Track = {
+        id: `r2-${Date.now()}`,
+        title: title.trim(),
+        artist: artist.trim() || 'WAVEN Producer',
+        album: album.trim() || 'WAVEN Masterpieces',
+        genre: genre.trim() || 'Ambient',
+        language: language.trim() || undefined,
+        artwork: finalArtworkUrl,
+        artworkKey,
+        audioUrl: audioResult.streamUrl || audioResult.key,
+        audioKey: audioResult.key,
+        duration: audioDuration || 180,
+        publicationStatus: status,
+        spatialAudio,
+        accentColor: '#8ca9ff',
+        source: 'r2',
+        uploadedAt: Date.now(),
+        fileName: audioFile.name,
+        fileSize: audioFile.size,
+        mimeType: audioResult.mimeType,
+      };
+
+      await saveTrackToFirestore(newTrack);
+      await refreshCatalog();
+
+      setUploadProgress(100);
+      setUploadPhase('Done!');
+      setSuccessMessage(`"${newTrack.title}" successfully uploaded to R2 and saved to Firestore!`);
+      resetForm();
+    } catch (err: any) {
+      console.error('Upload failed:', err);
+      setErrorMessage(err.message || 'Upload to Cloudflare R2 failed. Please verify your Worker URL and Admin API Key.');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  // Toggle publish / unpublish
+  const handleTogglePublish = async (track: Track) => {
+    try {
+      await toggleTrackPublication(track.id, track.publicationStatus);
+      await refreshCatalog();
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Failed to update publication status.');
+    }
+  };
+
+  // Delete track from R2 and Firestore
+  const handleDeleteTrack = async (track: Track) => {
+    if (!window.confirm(`Are you sure you want to permanently delete "${track.title}" from Cloudflare R2 and Firestore?`)) {
+      return;
+    }
+
+    try {
+      if (track.audioKey) {
+        await deleteR2TrackFiles(track.audioKey, track.artworkKey);
+      }
+      await deleteTrackFromFirestore(track.id);
+      await refreshCatalog();
+      setSuccessMessage(`Deleted "${track.title}" from R2 and Firestore.`);
+      setTimeout(() => setSuccessMessage(null), 3000);
+    } catch (err: any) {
+      setErrorMessage(err.message || 'Failed to delete track from R2.');
+    }
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 bg-black/80 backdrop-blur-2xl animate-fade-in overflow-y-auto">
+      <div 
+        onClick={(e) => e.stopPropagation()}
+        className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-[32px] bg-[#121318]/95 border border-white/20 shadow-[0_32px_80px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.25)] overflow-hidden text-[#F5F5F7]"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-5 border-b border-white/10 bg-white/[0.03]">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-cyan-500/20 to-blue-500/20 border border-cyan-500/30 flex items-center justify-center text-cyan-300 shadow-md">
+              <Cloud className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-base font-semibold text-white tracking-wide font-['Outfit']">
+                  WAVEN R2 Music Manager
+                </h3>
+                <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono font-medium border border-cyan-500/30">
+                  Bucket: waven
+                </span>
+              </div>
+              <p className="text-xs text-[#989AA3]">
+                Authorized Cloudflare R2 storage & Firestore catalog management
+              </p>
+            </div>
+          </div>
+
+          <button
+            onClick={onClose}
+            className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center transition-colors text-[#989AA3] hover:text-white"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="flex items-center gap-2 px-6 pt-4 border-b border-white/10 bg-white/[0.01]">
+          <button
+            onClick={() => setActiveTab('upload')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-xs font-semibold tracking-wide transition-all ${
+              activeTab === 'upload'
+                ? 'text-white border-b-2 border-cyan-400 bg-white/[0.06]'
+                : 'text-[#989AA3] hover:text-white hover:bg-white/[0.03]'
+            }`}
+          >
+            <Upload className="w-3.5 h-3.5" />
+            <span>Upload to R2</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('catalog')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-xs font-semibold tracking-wide transition-all ${
+              activeTab === 'catalog'
+                ? 'text-white border-b-2 border-cyan-400 bg-white/[0.06]'
+                : 'text-[#989AA3] hover:text-white hover:bg-white/[0.03]'
+            }`}
+          >
+            <Music2 className="w-3.5 h-3.5" />
+            <span>Manage Catalog ({catalogTracks.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveTab('settings')}
+            className={`flex items-center gap-2 px-4 py-2.5 rounded-t-xl text-xs font-semibold tracking-wide transition-all ${
+              activeTab === 'settings'
+                ? 'text-white border-b-2 border-cyan-400 bg-white/[0.06]'
+                : 'text-[#989AA3] hover:text-white hover:bg-white/[0.03]'
+            }`}
+          >
+            <Sliders className="w-3.5 h-3.5" />
+            <span>Worker Settings</span>
+            {workerStatus?.connected && (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            )}
+          </button>
+        </div>
+
+        {/* Global Feedback Notices */}
+        {errorMessage && (
+          <div className="mx-6 mt-4 p-3 rounded-2xl bg-red-500/15 border border-red-500/30 flex items-center justify-between text-xs text-red-200">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 flex-shrink-0 text-red-400" />
+              <span>{errorMessage}</span>
+            </div>
+            <button onClick={() => setErrorMessage(null)} className="p-1 hover:text-white">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {successMessage && (
+          <div className="mx-6 mt-4 p-3 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-between text-xs text-emerald-200">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 flex-shrink-0 text-emerald-400" />
+              <span>{successMessage}</span>
+            </div>
+            <button onClick={() => setSuccessMessage(null)} className="p-1 hover:text-white">
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Content Body */}
+        <div className="flex-1 overflow-y-auto p-6">
+          {/* TAB 1: UPLOAD TO R2 */}
+          {activeTab === 'upload' && (
+            <form onSubmit={handleUploadSubmit} className="space-y-6">
+              {/* Drop Zones */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {/* Audio Dropzone */}
+                <div 
+                  onClick={() => audioInputRef.current?.click()}
+                  className={`relative p-6 rounded-3xl border-2 border-dashed cursor-pointer transition-all flex flex-col items-center justify-center text-center ${
+                    audioFile
+                      ? 'border-cyan-400/60 bg-cyan-500/[0.08]'
+                      : 'border-white/20 hover:border-white/40 bg-white/[0.03] hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <input
+                    ref={audioInputRef}
+                    type="file"
+                    accept=".mp3,.wav,.m4a,.aac,.flac,.ogg"
+                    onChange={(e) => e.target.files?.[0] && handleAudioSelect(e.target.files[0])}
+                    className="hidden"
+                  />
+                  <div className="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center mb-3 text-cyan-300">
+                    <Music2 className="w-6 h-6" />
+                  </div>
+                  {audioFile ? (
+                    <div>
+                      <p className="text-xs font-semibold text-white truncate max-w-[220px]">
+                        {audioFile.name}
+                      </p>
+                      <p className="text-[11px] text-cyan-300 mt-1 font-mono">
+                        {(audioFile.size / (1024 * 1024)).toFixed(2)} MB
+                        {audioDuration > 0 && ` • ${Math.floor(audioDuration / 60)}:${(audioDuration % 60).toString().padStart(2, '0')}`}
+                      </p>
+                    </div>
+                  ) : (
+                    <div>
+                      <p className="text-xs font-semibold text-white">Select Audio File</p>
+                      <p className="text-[11px] text-[#989AA3] mt-1">MP3, WAV, or M4A (up to 75MB)</p>
+                    </div>
+                  )}
+                </div>
+
+                {/* Artwork Dropzone */}
+                <div 
+                  onClick={() => artworkInputRef.current?.click()}
+                  className={`relative p-6 rounded-3xl border-2 border-dashed cursor-pointer transition-all flex flex-col items-center justify-center text-center ${
+                    artworkPreview
+                      ? 'border-purple-400/60 bg-purple-500/[0.08]'
+                      : 'border-white/20 hover:border-white/40 bg-white/[0.03] hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <input
+                    ref={artworkInputRef}
+                    type="file"
+                    accept=".jpg,.jpeg,.png,.webp"
+                    onChange={(e) => e.target.files?.[0] && handleArtworkSelect(e.target.files[0])}
+                    className="hidden"
+                  />
+                  {artworkPreview ? (
+                    <div className="flex items-center gap-3">
+                      <img 
+                        src={artworkPreview} 
+                        alt="Preview" 
+                        className="w-14 h-14 rounded-2xl object-cover border border-white/20 shadow-md"
+                      />
+                      <div className="text-left">
+                        <p className="text-xs font-semibold text-white truncate max-w-[140px]">
+                          {artworkFile?.name}
+                        </p>
+                        <p className="text-[11px] text-purple-300 mt-0.5">Click to change</p>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <div className="w-12 h-12 rounded-2xl bg-white/10 flex items-center justify-center mb-3 text-purple-300">
+                        <ImageIcon className="w-6 h-6" />
+                      </div>
+                      <p className="text-xs font-semibold text-white">Select Album Artwork</p>
+                      <p className="text-[11px] text-[#989AA3] mt-1">JPG, PNG, or WebP (up to 15MB)</p>
+                    </>
+                  )}
+                </div>
+              </div>
+
+              {/* Metadata Inputs */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#989AA3] uppercase tracking-wider mb-1.5">
+                    Track Title *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Solaris Continuum"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-2xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder-white/30 focus:outline-none focus:border-cyan-400/60"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#989AA3] uppercase tracking-wider mb-1.5">
+                    Artist Name
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Aethelgard"
+                    value={artist}
+                    onChange={(e) => setArtist(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-2xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder-white/30 focus:outline-none focus:border-cyan-400/60"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#989AA3] uppercase tracking-wider mb-1.5">
+                    Album Name
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Horizons of Stillness"
+                    value={album}
+                    onChange={(e) => setAlbum(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-2xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder-white/30 focus:outline-none focus:border-cyan-400/60"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#989AA3] uppercase tracking-wider mb-1.5">
+                    Genre
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Ambient, Electronic, Classical, Hip-Hop"
+                    value={genre}
+                    onChange={(e) => setGenre(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-2xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder-white/30 focus:outline-none focus:border-cyan-400/60"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#989AA3] uppercase tracking-wider mb-1.5">
+                    Language (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Tamil, English, Instrumental"
+                    value={language}
+                    onChange={(e) => setLanguage(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-2xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder-white/30 focus:outline-none focus:border-cyan-400/60"
+                  />
+                  <p className="text-[10px] text-[#989AA3] mt-1">
+                    Tamil audio tracks can be uploaded here and will be organized under the user library.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#989AA3] uppercase tracking-wider mb-1.5">
+                    Publication Status
+                  </label>
+                  <div className="flex items-center gap-3 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setStatus('published')}
+                      className={`flex-1 py-2 px-3 rounded-xl text-xs font-semibold transition-all border ${
+                        status === 'published'
+                          ? 'bg-emerald-500/20 border-emerald-500/50 text-emerald-300'
+                          : 'bg-white/[0.04] border-white/10 text-[#989AA3]'
+                      }`}
+                    >
+                      Published (Public)
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStatus('draft')}
+                      className={`flex-1 py-2 px-3 rounded-xl text-xs font-semibold transition-all border ${
+                        status === 'draft'
+                          ? 'bg-amber-500/20 border-amber-500/50 text-amber-300'
+                          : 'bg-white/[0.04] border-white/10 text-[#989AA3]'
+                      }`}
+                    >
+                      Draft (Private)
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Progress Bar */}
+              {isUploading && (
+                <div className="space-y-2 p-4 rounded-2xl bg-white/[0.04] border border-white/10">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="text-cyan-300 font-medium flex items-center gap-2">
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                      {uploadPhase}
+                    </span>
+                    <span className="font-mono text-white/90">{uploadProgress}%</span>
+                  </div>
+                  <div className="w-full h-2 rounded-full bg-black/40 overflow-hidden">
+                    <div 
+                      className="h-full bg-gradient-to-r from-cyan-400 to-blue-500 transition-all duration-300"
+                      style={{ width: `${uploadProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+
+              {/* Submit Button */}
+              <div className="pt-2 flex justify-end">
+                <button
+                  type="submit"
+                  disabled={isUploading || !audioFile}
+                  className="flex items-center gap-2 px-6 py-3 rounded-full bg-white text-black text-xs font-semibold hover:bg-[#F5F5F7] active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-all shadow-xl shadow-white/10"
+                >
+                  <Upload className="w-4 h-4" />
+                  <span>{isUploading ? 'Uploading to R2...' : 'Publish to Cloudflare R2'}</span>
+                </button>
+              </div>
+            </form>
+          )}
+
+          {/* TAB 2: MANAGE CATALOG */}
+          {activeTab === 'catalog' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <p className="text-xs text-[#989AA3]">
+                  All tracks currently hosted in Cloudflare R2 bucket and Firestore.
+                </p>
+                <button
+                  onClick={() => refreshCatalog()}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] text-xs font-medium text-white transition-colors"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Refresh</span>
+                </button>
+              </div>
+
+              {catalogTracks.length === 0 ? (
+                <div className="p-12 text-center rounded-3xl bg-white/[0.02] border border-white/10">
+                  <Music2 className="w-12 h-12 mx-auto text-white/20 mb-3" />
+                  <h4 className="text-sm font-semibold text-white">No tracks in R2 catalog</h4>
+                  <p className="text-xs text-[#989AA3] mt-1 max-w-sm mx-auto">
+                    Upload your first high-fidelity audio track to the "waven" R2 bucket using the Upload tab.
+                  </p>
+                  <button
+                    onClick={() => setActiveTab('upload')}
+                    className="mt-4 px-4 py-2 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-xs font-medium hover:bg-cyan-500/30 transition-colors"
+                  >
+                    Go to Upload
+                  </button>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {catalogTracks.map((track) => {
+                    const isCurrent = currentTrack?.id === track.id;
+                    const isPublished = track.publicationStatus !== 'draft';
+
+                    return (
+                      <div
+                        key={track.id}
+                        className="p-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.07] border border-white/10 flex items-center justify-between gap-3 transition-colors"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          {/* Play / Pause button */}
+                          <button
+                            onClick={() => playTrack(track, catalogTracks)}
+                            className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center flex-shrink-0 text-white transition-transform active:scale-95"
+                          >
+                            {isCurrent && isPlaying ? (
+                              <Pause className="w-4 h-4 fill-current" />
+                            ) : (
+                              <Play className="w-4 h-4 fill-current ml-0.5" />
+                            )}
+                          </button>
+
+                          <img 
+                            src={track.artwork} 
+                            alt={track.title} 
+                            className="w-10 h-10 rounded-xl object-cover border border-white/10 flex-shrink-0"
+                          />
+
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2">
+                              <h5 className="text-xs font-semibold text-white truncate">
+                                {track.title}
+                              </h5>
+                              <span 
+                                className={`text-[9px] px-1.5 py-0.2 rounded-full font-mono font-medium ${
+                                  isPublished
+                                    ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/30'
+                                    : 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
+                                }`}
+                              >
+                                {isPublished ? 'Published' : 'Draft'}
+                              </span>
+                              {track.language && (
+                                <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 font-medium">
+                                  {track.language}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-[11px] text-[#989AA3] truncate">
+                              {track.artist} • {track.album} • {Math.floor(track.duration / 60)}:{(track.duration % 60).toString().padStart(2, '0')}
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Action Buttons */}
+                        <div className="flex items-center gap-1.5 flex-shrink-0">
+                          <button
+                            onClick={() => handleTogglePublish(track)}
+                            title={isPublished ? 'Unpublish (Make Draft)' : 'Publish Track'}
+                            className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-[#989AA3] hover:text-white transition-colors"
+                          >
+                            {isPublished ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4 text-emerald-400" />}
+                          </button>
+
+                          <button
+                            onClick={() => handleDeleteTrack(track)}
+                            title="Delete from R2 and Firestore"
+                            className="p-2 rounded-xl bg-red-500/10 hover:bg-red-500/20 text-red-400 hover:text-red-300 transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* TAB 3: WORKER SETTINGS */}
+          {activeTab === 'settings' && (
+            <div className="space-y-6">
+              <div className="p-4 rounded-2xl bg-cyan-500/[0.08] border border-cyan-500/20 flex items-start gap-3">
+                <ShieldCheck className="w-5 h-5 text-cyan-300 flex-shrink-0 mt-0.5" />
+                <div className="text-xs">
+                  <h4 className="font-semibold text-white">Cloudflare Worker Architecture</h4>
+                  <p className="text-[#989AA3] mt-1 leading-relaxed">
+                    WAVEN connects to your Cloudflare Worker with binding <code className="text-cyan-300 font-mono">WAVEN_BUCKET</code> bound to your R2 bucket <code className="text-cyan-300 font-mono">waven</code>.
+                    All R2 secret credentials remain securely on the server worker and are never exposed in frontend code.
+                  </p>
+                </div>
+              </div>
+
+              {/* Status Box */}
+              <div className="p-4 rounded-2xl bg-white/[0.04] border border-white/10 space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-semibold text-white">Worker Gateway Status</span>
+                  <button
+                    onClick={handleTestWorker}
+                    disabled={isCheckingWorker}
+                    className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-medium text-white transition-colors"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${isCheckingWorker ? 'animate-spin' : ''}`} />
+                    <span>Test Endpoint</span>
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className={`w-2.5 h-2.5 rounded-full ${workerStatus?.connected ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+                  <span className="text-xs font-medium text-white">
+                    {workerStatus?.connected ? 'Connected to Cloudflare Worker & R2' : 'Worker Not Connected or URL Pending'}
+                  </span>
+                </div>
+
+                {workerStatus?.error && (
+                  <p className="text-[11px] text-amber-300/90 font-mono bg-amber-500/10 p-2.5 rounded-xl border border-amber-500/20">
+                    {workerStatus.error}
+                  </p>
+                )}
+              </div>
+
+              {/* Configuration Inputs */}
+              <div className="space-y-4">
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#989AA3] uppercase tracking-wider mb-1.5">
+                    Cloudflare Worker URL (`VITE_R2_WORKER_URL`)
+                  </label>
+                  <input
+                    type="url"
+                    placeholder="https://waven-r2-worker.<your-subdomain>.workers.dev"
+                    value={workerUrl}
+                    onChange={(e) => setWorkerUrl(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-2xl bg-white/[0.06] border border-white/15 text-xs text-white placeholder-white/30 focus:outline-none focus:border-cyan-400/60 font-mono"
+                  />
+                  <p className="text-[10px] text-[#989AA3] mt-1">
+                    Deploy with <code className="text-white/80 font-mono">cd worker & npx wrangler deploy</code>.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-[#989AA3] uppercase tracking-wider mb-1.5">
+                    Admin API Key (`VITE_R2_ADMIN_KEY`)
+                  </label>
+                  <input
+                    type="password"
+                    placeholder="Enter admin secret key for uploads & deletions"
+                    value={adminKey}
+                    onChange={(e) => setAdminKey(e.target.value)}
+                    className="w-full px-4 py-2.5 rounded-2xl bg-white/[0.06] border border-white/15 text-xs text-white placeholder-white/30 focus:outline-none focus:border-cyan-400/60 font-mono"
+                  />
+                  <p className="text-[10px] text-[#989AA3] mt-1">
+                    Configured in <code className="text-white/80 font-mono">worker/wrangler.toml</code> under <code className="text-white/80 font-mono">ADMIN_API_KEY</code>.
+                  </p>
+                </div>
+              </div>
+
+              <div className="pt-2 flex justify-end">
+                <button
+                  type="button"
+                  onClick={handleSaveSettings}
+                  className="px-6 py-2.5 rounded-full bg-cyan-500 hover:bg-cyan-400 text-black text-xs font-semibold active:scale-95 transition-all shadow-md"
+                >
+                  Save Worker Configuration
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+};

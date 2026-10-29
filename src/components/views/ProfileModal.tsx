@@ -1,15 +1,31 @@
 import React, { useState } from 'react';
-import { X, Check, ShieldCheck, Sliders, LogOut } from 'lucide-react';
+import { 
+  X, 
+  Check, 
+  ShieldCheck, 
+  Sliders, 
+  LogOut, 
+  Cloud, 
+  Settings, 
+  ExternalLink 
+} from 'lucide-react';
 import { useAudio } from '../../context/AudioContext';
 
 interface ProfileModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onOpenSpotify?: () => void;
 }
 
-export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onOpenSpotify }) => {
-  const { user, loginUser, logout, isSpotifyConnected, spotifyUser, spotifyPremium } = useAudio();
+export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose }) => {
+  const { 
+    user, 
+    loginUser, 
+    logout, 
+    catalogTracks, 
+    workerConnected, 
+    setShowAdminModal 
+  } = useAudio();
+
   const [lossless, setLossless] = useState(true);
   const [spatialSimulation, setSpatialSimulation] = useState(true);
   const [soundCheck, setSoundCheck] = useState(true);
@@ -38,7 +54,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onO
         </button>
 
         {/* Profile Card Header */}
-        <div className="flex items-center gap-4 mb-4">
+        <div className="flex items-center gap-4 mb-5">
           <div className="relative">
             <img
               src={user.photoURL}
@@ -93,37 +109,41 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onO
           </div>
         </div>
 
-        {/* Spotify Linked Account Card */}
-        <div className="p-3.5 mb-5 rounded-2xl bg-[#1DB954]/[0.08] border border-[#1DB954]/20 flex items-center justify-between">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-xl bg-[#1DB954]/20 flex items-center justify-center flex-shrink-0">
-              <svg viewBox="0 0 24 24" className="w-4 h-4 fill-[#1DB954]">
-                <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.495 17.305c-.216.353-.675.466-1.028.25-2.817-1.722-6.36-2.112-10.536-1.157-.404.093-.808-.163-.9-.567-.093-.404.163-.808.567-.9 4.57-1.045 8.49-.607 11.647 1.346.353.216.466.675.25 1.028zm1.468-3.26c-.272.441-.849.582-1.29.31-3.225-1.982-8.14-2.556-11.956-1.398-.499.151-1.03-.136-1.181-.635-.151-.499.136-1.03.635-1.181 4.364-1.325 9.774-.683 13.482 1.594.441.272.582.849.31 1.29zm.126-3.41c-3.867-2.296-10.25-2.508-13.94-1.388-.593.18-1.223-.159-1.403-.752-.18-.593.159-1.223.752-1.403 4.24-1.288 11.292-1.039 15.753 1.61.533.316.708 1.011.392 1.544-.316.533-1.011.708-1.544.392z" />
-              </svg>
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-semibold text-white">Spotify</span>
-                {isSpotifyConnected && (
-                  <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-[#1DB954]/20 text-[#1DB954] font-medium font-mono">
-                    {spotifyPremium ? 'Premium' : 'Connected'}
-                  </span>
-                )}
+        {/* Cloudflare R2 Music Storage Card */}
+        <div className="p-4 mb-5 rounded-2xl bg-cyan-500/[0.08] border border-cyan-500/20">
+          <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-xl bg-cyan-500/20 flex items-center justify-center flex-shrink-0 text-cyan-300">
+                <Cloud className="w-5 h-5" />
               </div>
-              <p className="text-[11px] text-[#989AA3] truncate">
-                {isSpotifyConnected ? (spotifyUser?.display_name || 'Account Linked') : 'Not connected'}
-              </p>
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <span className="text-xs font-semibold text-white">Cloudflare R2 Music</span>
+                  <span className="text-[9px] px-1.5 py-0.2 rounded-full bg-cyan-500/20 text-cyan-300 font-medium font-mono">
+                    Bucket: waven
+                  </span>
+                </div>
+                <p className="text-[11px] text-[#989AA3] truncate">
+                  Binding: <code className="font-mono text-white/90">WAVEN_BUCKET</code> • {catalogTracks.length} tracks
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1 text-[10px] text-emerald-400 font-medium font-mono px-2 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+              <span>{workerConnected ? 'Connected' : 'Active'}</span>
             </div>
           </div>
 
           <button
             onClick={() => {
               onClose();
-              if (onOpenSpotify) onOpenSpotify();
+              setShowAdminModal(true);
             }}
-            className="px-3 py-1.5 rounded-xl bg-white/[0.08] hover:bg-white/[0.14] text-xs font-medium text-white transition-colors"
+            className="w-full py-2 px-3 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-xs font-semibold text-cyan-300 transition-colors flex items-center justify-center gap-2"
           >
-            {isSpotifyConnected ? 'Manage' : 'Connect'}
+            <Settings className="w-3.5 h-3.5" />
+            <span>Manage R2 Music Catalog & Uploads</span>
           </button>
         </div>
 
@@ -140,13 +160,13 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({ isOpen, onClose, onO
           <div className="flex items-center justify-between p-3 rounded-2xl bg-white/[0.04] border border-white/[0.08]">
             <div>
               <div className="flex items-center gap-1.5">
-                <span className="text-xs font-medium text-[#F5F5F7]">Lossless Streaming</span>
+                <span className="text-xs font-medium text-[#F5F5F7]">Lossless Audio</span>
                 <span className="text-[9px] px-1.5 py-0.2 rounded bg-white/15 text-white font-mono">
                   24-bit / 192kHz
                 </span>
               </div>
               <p className="text-[10px] text-[#989AA3] mt-0.5">
-                High resolution audio stream
+                Stream full uncompressed audio from R2
               </p>
             </div>
             <button

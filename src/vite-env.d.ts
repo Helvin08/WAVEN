@@ -1,32 +1,21 @@
 /// <reference types="vite/client" />
 
+interface ImportMetaEnv {
+  readonly VITE_R2_WORKER_URL?: string;
+  readonly VITE_R2_ADMIN_KEY?: string;
+  readonly VITE_FIREBASE_API_KEY?: string;
+  readonly VITE_FIREBASE_AUTH_DOMAIN?: string;
+  readonly VITE_FIREBASE_PROJECT_ID?: string;
+  readonly VITE_FIREBASE_STORAGE_BUCKET?: string;
+  readonly VITE_FIREBASE_MESSAGING_SENDER_ID?: string;
+  readonly VITE_FIREBASE_APP_ID?: string;
+}
+
+interface ImportMeta {
+  readonly env: ImportMetaEnv;
+}
+
 declare module "*.css" {
   const content: { [className: string]: string };
   export default content;
-}
-
-interface Window {
-  onSpotifyWebPlaybackSDKReady?: () => void;
-  Spotify?: {
-    Player: new (options: {
-      name: string;
-      getOAuthToken: (cb: (token: string) => void) => void;
-      volume?: number;
-    }) => {
-      connect: () => Promise<boolean>;
-      disconnect: () => void;
-      addListener: (event: string, callback: (...args: any[]) => void) => boolean;
-      removeListener: (event: string, callback?: (...args: any[]) => void) => boolean;
-      getCurrentState: () => Promise<any | null>;
-      setName: (name: string) => Promise<void>;
-      getVolume: () => Promise<number>;
-      setVolume: (volume: number) => Promise<void>;
-      pause: () => Promise<void>;
-      resume: () => Promise<void>;
-      togglePlay: () => Promise<void>;
-      seek: (position_ms: number) => Promise<void>;
-      previousTrack: () => Promise<void>;
-      nextTrack: () => Promise<void>;
-    };
-  };
 }

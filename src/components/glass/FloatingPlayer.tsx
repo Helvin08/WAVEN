@@ -11,7 +11,8 @@ import {
   Heart, 
   ListMusic, 
   Maximize2,
-  Minimize2
+  Minimize2,
+  ExternalLink
 } from 'lucide-react';
 import { useAudio } from '../../context/AudioContext';
 import { AlbumArtwork } from './AlbumArtwork';
@@ -37,7 +38,6 @@ export const FloatingPlayer: React.FC = () => {
     toggleFavorite,
     isFavorite,
     setShowQueueModal,
-    openInSpotify,
   } = useAudio();
 
   const [isMinimized, setIsMinimized] = useState(false);
@@ -67,29 +67,39 @@ export const FloatingPlayer: React.FC = () => {
         {/* Header bar */}
         <div className="flex items-center justify-between mb-4">
           <div className="flex items-center gap-2">
-            <span className={`w-1.5 h-1.5 rounded-full ${currentTrack.source === 'spotify' ? 'bg-[#1DB954]' : 'bg-white'}`} />
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                currentTrack.source === 'r2'
+                  ? 'bg-cyan-400'
+                  : currentTrack.source === 'local'
+                  ? 'bg-emerald-400'
+                  : currentTrack.source === 'direct'
+                  ? 'bg-sky-400'
+                  : 'bg-white'
+              }`}
+            />
             <span className="text-[11px] font-medium tracking-wider uppercase text-[#989AA3]">
-              {currentTrack.source === 'spotify' ? 'Spotify Playback' : 'Now Playing'}
+              {currentTrack.source === 'r2'
+                ? 'Cloudflare R2'
+                : currentTrack.source === 'local'
+                ? 'Local File'
+                : currentTrack.source === 'direct'
+                ? 'Direct Audio'
+                : 'Now Playing'}
             </span>
-            {currentTrack.source === 'spotify' && (
-              <span className="px-1.5 py-0.2 rounded-full bg-[#1DB954]/20 text-[#1DB954] text-[9px] font-mono font-bold">
-                SDK
+            {currentTrack.source === 'r2' && (
+              <span className="px-1.5 py-0.2 rounded-full bg-cyan-500/20 text-cyan-300 text-[9px] font-mono font-bold border border-cyan-500/30">
+                R2 MASTER
+              </span>
+            )}
+            {currentTrack.source === 'local' && (
+              <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 text-[9px] font-mono font-bold">
+                LOCAL
               </span>
             )}
           </div>
 
           <div className="flex items-center gap-1">
-            {currentTrack.source === 'spotify' && (
-              <button
-                onClick={() => openInSpotify()}
-                className="p-1 rounded-full text-[#989AA3] hover:text-[#1DB954] hover:bg-[#1DB954]/10 transition-colors"
-                title="Play on Spotify App"
-              >
-                <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-current">
-                  <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.495 17.305c-.216.353-.675.466-1.028.25-2.817-1.722-6.36-2.112-10.536-1.157-.404.093-.808-.163-.9-.567-.093-.404.163-.808.567-.9 4.57-1.045 8.49-.607 11.647 1.346.353.216.466.675.25 1.028zm1.468-3.26c-.272.441-.849.582-1.29.31-3.225-1.982-8.14-2.556-11.956-1.398-.499.151-1.03-.136-1.181-.635-.151-.499.136-1.03.635-1.181 4.364-1.325 9.774-.683 13.482 1.594.441.272.582.849.31 1.29zm.126-3.41c-3.867-2.296-10.25-2.508-13.94-1.388-.593.18-1.223-.159-1.403-.752-.18-.593.159-1.223.752-1.403 4.24-1.288 11.292-1.039 15.753 1.61.533.316.708 1.011.392 1.544-.316.533-1.011.708-1.544.392z" />
-                </svg>
-              </button>
-            )}
             <button
               onClick={() => setIsMinimized(!isMinimized)}
               className="p-1 rounded-full text-[#989AA3] hover:text-[#F5F5F7] hover:bg-white/10 transition-colors"
@@ -99,6 +109,7 @@ export const FloatingPlayer: React.FC = () => {
             </button>
           </div>
         </div>
+
 
         {/* Large Album Artwork */}
         {!isMinimized && (

@@ -12,16 +12,15 @@ import { SearchView } from './components/views/SearchView';
 import { AlbumDetailModal } from './components/views/AlbumDetailModal';
 import { QueueModal } from './components/views/QueueModal';
 import { ProfileModal } from './components/views/ProfileModal';
-import { SpotifyConnectModal } from './components/views/SpotifyConnectModal';
-import { SpotifyBanner } from './components/glass/SpotifyBanner';
+import { AdminTrackManagerModal } from './components/admin/AdminTrackManagerModal';
+import { AudioNoticeBanner } from './components/glass/AudioNoticeBanner';
 import { Album } from './types/music';
 
 const AppContent: React.FC = () => {
   const [activeTab, setActiveTab] = useState<NavTab>('discover');
   const [selectedAlbum, setSelectedAlbum] = useState<Album | null>(null);
   const [showProfile, setShowProfile] = useState<boolean>(false);
-  const [showSpotifyModal, setShowSpotifyModal] = useState<boolean>(false);
-  const { playTrack } = useAudio();
+  const { playTrack, showAdminModal, setShowAdminModal } = useAudio();
 
   return (
     <div className="relative min-h-screen bg-[#08090C] text-[#F5F5F7] overflow-x-hidden selection:bg-white/20 selection:text-white">
@@ -36,11 +35,10 @@ const AppContent: React.FC = () => {
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onOpenProfile={() => setShowProfile(true)}
-        onOpenSpotify={() => setShowSpotifyModal(true)}
       />
 
-      {/* Spotify Status & Error Banner */}
-      <SpotifyBanner />
+      {/* Audio Notice Banner */}
+      <AudioNoticeBanner />
 
       {/* Main Content Area */}
       {/* On desktop (xl screens), we provide right padding so content harmoniously flows alongside FloatingPlayer */}
@@ -82,12 +80,11 @@ const AppContent: React.FC = () => {
       <ProfileModal
         isOpen={showProfile}
         onClose={() => setShowProfile(false)}
-        onOpenSpotify={() => setShowSpotifyModal(true)}
       />
 
-      <SpotifyConnectModal
-        isOpen={showSpotifyModal}
-        onClose={() => setShowSpotifyModal(false)}
+      <AdminTrackManagerModal
+        isOpen={showAdminModal}
+        onClose={() => setShowAdminModal(false)}
       />
     </div>
   );
@@ -100,3 +97,4 @@ export default function App() {
     </AudioProvider>
   );
 }
+

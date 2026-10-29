@@ -159,31 +159,5 @@ export const getInitialUser = (): UserProfile => {
   };
 };
 
-export const saveSpotifyAccountToFirestore = async (uid: string, spotifyUser: any) => {
-  if (isRealFirebase && db) {
-    try {
-      const userRef = doc(db, 'users', uid);
-      await setDoc(userRef, { spotify: spotifyUser, updatedAt: Date.now() }, { merge: true });
-    } catch (e) {
-      console.warn("Could not save Spotify data to Firestore:", e);
-    }
-  }
-};
-
-export const getSpotifyAccountFromFirestore = async (uid: string) => {
-  if (isRealFirebase && db) {
-    try {
-      const userRef = doc(db, 'users', uid);
-      const snapshot = await getDoc(userRef);
-      if (snapshot.exists()) {
-        return snapshot.data()?.spotify || null;
-      }
-    } catch (e) {
-      console.warn("Could not read Spotify data from Firestore:", e);
-    }
-  }
-  return null;
-};
-
 export { auth, db };
 

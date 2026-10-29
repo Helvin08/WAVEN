@@ -1,3 +1,5 @@
+export type TrackSource = 'waven' | 'r2' | 'local' | 'direct' | 'firebase';
+
 export interface Track {
   id: string;
   title: string;
@@ -7,15 +9,20 @@ export interface Track {
   audioUrl: string;
   duration: number; // in seconds
   genre: string;
+  language?: string; // e.g. 'tamil', 'english', 'instrumental'
   spatialAudio?: boolean;
   accentColor?: string;
   plays?: number;
   releaseYear?: number;
-  source?: 'waven' | 'spotify';
-  spotifyUri?: string;
-  spotifyUrl?: string;
-  spotifyId?: string;
-  isPlayableOnWeb?: boolean;
+  source?: TrackSource;
+  audioKey?: string; // R2 object key
+  artworkKey?: string; // R2 artwork object key
+  publicationStatus?: 'published' | 'draft';
+  uploadedAt?: number;
+  ownerUid?: string;
+  fileName?: string;
+  fileSize?: number;
+  mimeType?: string;
 }
 
 export interface Album {
@@ -26,13 +33,12 @@ export interface Album {
   releaseYear: number;
   description: string;
   genre: string;
+  language?: string;
   tracks: Track[];
   accentColor: string;
   spatialAudio?: boolean;
   curatorNote?: string;
-  source?: 'waven' | 'spotify';
-  spotifyUri?: string;
-  spotifyUrl?: string;
+  source?: TrackSource;
 }
 
 export interface Playlist {
@@ -44,9 +50,7 @@ export interface Playlist {
   createdBy: string;
   isCustom?: boolean;
   accentColor?: string;
-  source?: 'waven' | 'spotify';
-  spotifyUri?: string;
-  spotifyUrl?: string;
+  source?: TrackSource;
 }
 
 export type RepeatMode = 'off' | 'all' | 'one';
@@ -71,4 +75,6 @@ export interface UserProfile {
   email: string;
   photoURL?: string;
   isAnonymous?: boolean;
+  isAdmin?: boolean;
 }
+

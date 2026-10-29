@@ -1,0 +1,43 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper function to check if user is signed in
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Helper function to check if user is an administrator
+    function isAdmin() {
+      return isSignedIn() && (
+        request.auth.token.admin == true ||
+        request.auth.token.email.matches('.*@waven\\.(space|internal|apple|admin)$') ||
+        exists(/databases/$(database)/documents/waven_admins/$(request.auth.uid))
+      );
+    }
+
+    // Catalog tracks stored in Cloudflare R2
+    match /waven_tracks/{trackId} {
+      // Any listener can read published tracks
+      allow read: if resource.data.publicationStatus == 'published' || isAdmin();
+      
+      // Only authorized administrators can upload, publish, modify, and delete catalog tracks
+      allow create, update, delete: if isAdmin();
+    }
+
+    // User favorites and personalized playlists
+    match /users/{userId}/favorites/{docId} {
+      allow read, write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    match /users/{userId}/playlists/{playlistId} {
+      allow read, write: if isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Admin whitelist collection
+    match /waven_admins/{adminId} {
+      allow read: if isSignedIn();
+      allow write: if false; // Configured via Firebase Admin SDK / Console
+    }
+  }
+}

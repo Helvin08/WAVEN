@@ -36,7 +36,6 @@ export const MiniPlayer: React.FC = () => {
     toggleFavorite,
     isFavorite,
     setShowQueueModal,
-    openInSpotify,
   } = useAudio();
 
   const [expanded, setExpanded] = useState(false);
@@ -167,26 +166,20 @@ export const MiniPlayer: React.FC = () => {
                 <h2 className="text-xl font-bold text-[#F5F5F7] tracking-tight">
                   {currentTrack.title}
                 </h2>
-                {currentTrack.source === 'spotify' && (
-                  <span className="px-2 py-0.5 rounded-full bg-[#1DB954]/20 text-[#1DB954] text-[10px] font-semibold border border-[#1DB954]/30 font-mono">
-                    Spotify
+                {currentTrack.source === 'r2' && (
+                  <span className="px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 text-[10px] font-semibold border border-cyan-500/30 font-mono">
+                    R2 Master
+                  </span>
+                )}
+                {currentTrack.source === 'local' && (
+                  <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-semibold border border-emerald-500/30 font-mono">
+                    Local
                   </span>
                 )}
               </div>
               <p className="text-sm text-[#989AA3] mt-0.5">
                 {currentTrack.artist}
               </p>
-              {currentTrack.source === 'spotify' && (
-                <button
-                  onClick={() => openInSpotify()}
-                  className="inline-flex items-center gap-1.5 text-xs text-[#1DB954] hover:underline font-medium mt-1.5"
-                >
-                  <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-current">
-                    <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.495 17.305c-.216.353-.675.466-1.028.25-2.817-1.722-6.36-2.112-10.536-1.157-.404.093-.808-.163-.9-.567-.093-.404.163-.808.567-.9 4.57-1.045 8.49-.607 11.647 1.346.353.216.466.675.25 1.028zm1.468-3.26c-.272.441-.849.582-1.29.31-3.225-1.982-8.14-2.556-11.956-1.398-.499.151-1.03-.136-1.181-.635-.151-.499.136-1.03.635-1.181 4.364-1.325 9.774-.683 13.482 1.594.441.272.582.849.31 1.29zm.126-3.41c-3.867-2.296-10.25-2.508-13.94-1.388-.593.18-1.223-.159-1.403-.752-.18-.593.159-1.223.752-1.403 4.24-1.288 11.292-1.039 15.753 1.61.533.316.708 1.011.392 1.544-.316.533-1.011.708-1.544.392z" />
-                  </svg>
-                  <span>Play on Spotify App</span>
-                </button>
-              )}
             </div>
             <button
               onClick={() => toggleFavorite(currentTrack.id)}

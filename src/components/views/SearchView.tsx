@@ -1,248 +1,224 @@
-import React, { useState, useMemo, useEffect, useRef } from 'react';
-import { Search, X, Music2, RefreshCw, ExternalLink, Sparkles } from 'lucide-react';
+import React, { useState, useMemo } from 'react';
+import { 
+  Search, 
+  X, 
+  Music2, 
+  Cloud, 
+  Disc3, 
+  Layers, 
+  Sparkles 
+} from 'lucide-react';
 import { TRACKS, ALBUMS } from '../../data/mockMusic';
 import { TrackList } from '../home/TrackList';
 import { AlbumGallery } from '../home/AlbumGallery';
 import { Album, Track } from '../../types/music';
 import { useAudio } from '../../context/AudioContext';
-import { searchSpotifyCatalog, convertSpotifyTrackToWaven, convertSpotifyAlbumToWaven } from '../../services/spotify';
 
 interface SearchViewProps {
   onSelectAlbum: (album: Album) => void;
 }
 
 export const SearchView: React.FC<SearchViewProps> = ({ onSelectAlbum }) => {
-  const { isSpotifyConnected, openInSpotify, playTrack } = useAudio();
+  const { catalogTracks, catalogAlbums, localTracks } = useAudio();
   const [query, setQuery] = useState('');
-  const [catalogSource, setCatalogSource] = useState<'all' | 'waven' | 'spotify'>('all');
-  const [selectedTag, setSelectedTag] = useState<string>('All');
+  const [selectedGenre, setSelectedGenre] = useState<string>('All');
+  const [sourceFilter, setSourceFilter] = useState<'all' | 'r2' | 'local'>('all');
 
-  // Spotify remote search state
-  const [spotifyTracks, setSpotifyTracks] = useState<Track[]>([]);
-  const [spotifyAlbums, setSpotifyAlbums] = useState<Album[]>([]);
-  const [isSearchingSpotify, setIsSearchingSpotify] = useState(false);
-  const [spotifySearchNotice, setSpotifySearchNotice] = useState<string | null>(null);
+  const genres = ['All', 'Ambient', 'Electronic', 'Classical', 'Hip-Hop', 'Pop', 'Rock', 'Soundtrack'];
 
-  const tags = ['All', 'Spatial Audio', 'Ambient', 'Neo-Classical', 'Electronic'];
-
-  // Debounced search for Spotify catalog
-  useEffect(() => {
-    if (!query.trim() || catalogSource === 'waven') {
-      setSpotifyTracks([]);
-      setSpotifyAlbums([]);
-      setSpotifySearchNotice(null);
-      return;
+  // Master tracks pool: R2 catalog tracks + local uploaded tracks + curated masters
+  const allTracks = useMemo(() => {
+    const list: Track[] = [...catalogTracks, ...localTracks];
+    if (list.length === 0) {
+      return TRACKS;
     }
+    // Also include curated mock tracks if catalog has few items
+    return [...list, ...TRACKS.filter((t) => !list.some((existing) => existing.id === t.id))];
+  }, [catalogTracks, localTracks]);
 
-    if (!isSpotifyConnected) {
-      if (catalogSource === 'spotify') {
-        setSpotifySearchNotice('Connect Spotify to search Spotify’s 100M+ global music catalog.');
+  // Master albums pool
+  const allAlbums = useMemo(() => {
+    return catalogAlbums.length > 0 ? catalogAlbums : ALBUMS;
+  }, [catalogAlbums]);
+
+  // Filtered tracks
+  const filteredTracks = useMemo(() => {
+    const q = query.trim().toLowerCase();
+
+    return allTracks.filter((track) => {
+      // Source match
+      if (sourceFilter === 'r2' && track.source !== 'r2') return false;
+      if (sourceFilter === 'local' && track.source !== 'local') return false;
+
+      // Genre match
+      if (selectedGenre !== 'All' && !track.genre.toLowerCase().includes(selectedGenre.toLowerCase())) {
+        return false;
       }
-      return;
-    }
 
-    const timer = setTimeout(async () => {
-      setIsSearchingSpotify(true);
-      setSpotifySearchNotice(null);
-      try {
-        // February 2026 Developer Policy: Max limit is 10
-        const res = await searchSpotifyCatalog(query.trim(), 10);
-        const tracks = (res.tracks || []).map((t) => convertSpotifyTrackToWaven(t));
-        const albums = (res.albums || []).map((a) => convertSpotifyAlbumToWaven(a));
-        setSpotifyTracks(tracks);
-        setSpotifyAlbums(albums);
-      } catch (err: any) {
-        console.warn('Spotify search error:', err);
-        setSpotifySearchNotice(err.message || 'Unable to search Spotify catalog.');
-      } finally {
-        setIsSearchingSpotify(false);
-      }
-    }, 400);
+      // Query match
+      if (!q) return true;
 
-    return () => clearTimeout(timer);
-  }, [query, catalogSource, isSpotifyConnected]);
+      const titleMatch = track.title.toLowerCase().includes(q);
+      const artistMatch = track.artist.toLowerCase().includes(q);
+      const albumMatch = track.album?.toLowerCase().includes(q);
+      const genreMatch = track.genre?.toLowerCase().includes(q);
+      const languageMatch = track.language?.toLowerCase().includes(q);
 
-  // WAVEN local filtering
-  const filteredLocalTracks = useMemo(() => {
-    if (catalogSource === 'spotify') return [];
-    return TRACKS.filter((track) => {
-      const matchesQuery =
-        track.title.toLowerCase().includes(query.toLowerCase()) ||
-        track.artist.toLowerCase().includes(query.toLowerCase()) ||
-        track.album.toLowerCase().includes(query.toLowerCase()) ||
-        track.genre.toLowerCase().includes(query.toLowerCase());
-
-      if (!matchesQuery) return false;
-
-      if (selectedTag === 'All') return true;
-      if (selectedTag === 'Spatial Audio') return track.spatialAudio;
-      return track.genre.toLowerCase().includes(selectedTag.toLowerCase());
+      return titleMatch || artistMatch || albumMatch || genreMatch || languageMatch;
     });
-  }, [query, selectedTag, catalogSource]);
+  }, [allTracks, query, selectedGenre, sourceFilter]);
 
-  const filteredLocalAlbums = useMemo(() => {
-    if (catalogSource === 'spotify') return [];
-    if (!query) return ALBUMS;
-    return ALBUMS.filter(
-      (a) =>
-        a.title.toLowerCase().includes(query.toLowerCase()) ||
-        a.artist.toLowerCase().includes(query.toLowerCase()) ||
-        a.genre.toLowerCase().includes(query.toLowerCase())
-    );
-  }, [query, catalogSource]);
+  // Filtered albums
+  const filteredAlbums = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return allAlbums;
 
-  // Combined tracks
-  const combinedTracks = useMemo(() => {
-    if (catalogSource === 'spotify') return spotifyTracks;
-    if (catalogSource === 'waven') return filteredLocalTracks;
-    return [...filteredLocalTracks, ...spotifyTracks];
-  }, [catalogSource, filteredLocalTracks, spotifyTracks]);
-
-  const combinedAlbums = useMemo(() => {
-    if (catalogSource === 'spotify') return spotifyAlbums;
-    if (catalogSource === 'waven') return filteredLocalAlbums;
-    return [...filteredLocalAlbums, ...spotifyAlbums];
-  }, [catalogSource, filteredLocalAlbums, spotifyAlbums]);
+    return allAlbums.filter((album) => {
+      return (
+        album.title.toLowerCase().includes(q) ||
+        album.artist.toLowerCase().includes(q) ||
+        album.genre.toLowerCase().includes(q) ||
+        album.language?.toLowerCase().includes(q)
+      );
+    });
+  }, [allAlbums, query]);
 
   return (
     <div className="space-y-8 pb-28 pt-2">
-      {/* Header & Glass Search Bar */}
-      <div className="max-w-2xl mx-auto space-y-4 text-center px-2">
+      {/* Header */}
+      <div className="px-1">
         <h1 className="text-3xl sm:text-4xl font-bold text-[#F5F5F7] tracking-tight font-['Outfit']">
           Search
         </h1>
-        <p className="text-sm text-[#989AA3]">
-          Explore WAVEN originals and synchronized Spotify catalog items
+        <p className="text-sm text-[#989AA3] mt-1">
+          Search songs, albums, artists, and lossless audio stored in Cloudflare R2
         </p>
+      </div>
 
-        {/* Source Catalog Toggle */}
-        <div className="flex items-center justify-center gap-1.5 p-1 rounded-full bg-white/[0.04] border border-white/10 w-fit mx-auto mt-4 backdrop-blur-xl">
-          <button
-            onClick={() => setCatalogSource('all')}
-            className={`px-4 py-1.5 rounded-full text-xs font-medium transition-all ${
-              catalogSource === 'all'
-                ? 'bg-white text-black font-semibold shadow-sm'
-                : 'text-[#989AA3] hover:text-white'
-            }`}
-          >
-            All Catalogs
-          </button>
-
-          <button
-            onClick={() => setCatalogSource('waven')}
-            className={`px-4 py-1.5 rounded-full text-xs font-medium transition-all ${
-              catalogSource === 'waven'
-                ? 'bg-white text-black font-semibold shadow-sm'
-                : 'text-[#989AA3] hover:text-white'
-            }`}
-          >
-            WAVEN Exclusives
-          </button>
-
-          <button
-            onClick={() => setCatalogSource('spotify')}
-            className={`flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-medium transition-all ${
-              catalogSource === 'spotify'
-                ? 'bg-[#1DB954] text-black font-semibold shadow-sm'
-                : 'text-[#989AA3] hover:text-[#1DB954]'
-            }`}
-          >
-            <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 fill-current">
-              <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm5.495 17.305c-.216.353-.675.466-1.028.25-2.817-1.722-6.36-2.112-10.536-1.157-.404.093-.808-.163-.9-.567-.093-.404.163-.808.567-.9 4.57-1.045 8.49-.607 11.647 1.346.353.216.466.675.25 1.028zm1.468-3.26c-.272.441-.849.582-1.29.31-3.225-1.982-8.14-2.556-11.956-1.398-.499.151-1.03-.136-1.181-.635-.151-.499.136-1.03.635-1.181 4.364-1.325 9.774-.683 13.482 1.594.441.272.582.849.31 1.29zm.126-3.41c-3.867-2.296-10.25-2.508-13.94-1.388-.593.18-1.223-.159-1.403-.752-.18-.593.159-1.223.752-1.403 4.24-1.288 11.292-1.039 15.753 1.61.533.316.708 1.011.392 1.544-.316.533-1.011.708-1.544.392z" />
-            </svg>
-            <span>Spotify Catalog</span>
-          </button>
-        </div>
-
-        {/* Floating Glass Search Input */}
-        <div className="relative group mt-4">
-          <div className="absolute inset-y-0 left-4 flex items-center pointer-events-none text-[#989AA3] group-focus-within:text-white transition-colors">
-            {isSearchingSpotify ? (
-              <RefreshCw className="w-5 h-5 animate-spin text-[#1DB954]" />
-            ) : (
-              <Search className="w-5 h-5" />
-            )}
-          </div>
-
+      {/* Glass Search Input Box */}
+      <div className="relative max-w-3xl">
+        <div className="relative flex items-center">
+          <Search className="absolute left-4 w-5 h-5 text-[#989AA3]" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={
-              catalogSource === 'spotify'
-                ? 'Search Spotify tracks, artists, and albums (Feb 2026 Web API)...'
-                : 'Search tracks, artists, albums across WAVEN & Spotify...'
-            }
-            className="w-full pl-12 pr-12 py-3.5 rounded-full bg-white/[0.06] hover:bg-white/[0.09] focus:bg-white/[0.12] border border-white/15 focus:border-white/40 text-sm text-[#F5F5F7] placeholder-[#989AA3]/60 backdrop-blur-2xl shadow-[0_8px_30px_rgba(0,0,0,0.35),inset_0_1px_1px_rgba(255,255,255,0.2)] focus:outline-none transition-all duration-200"
+            placeholder="Search tracks, artists, albums, or genres..."
+            className="w-full pl-12 pr-12 py-4 rounded-2xl bg-[#14151B]/80 border border-white/15 text-sm sm:text-base text-white placeholder-white/30 backdrop-blur-2xl focus:outline-none focus:border-cyan-400/60 focus:ring-2 focus:ring-cyan-400/20 shadow-[0_8px_32px_rgba(0,0,0,0.4),inset_0_1px_1px_rgba(255,255,255,0.15)] transition-all"
           />
-
           {query && (
             <button
               onClick={() => setQuery('')}
-              className="absolute inset-y-0 right-4 flex items-center text-[#989AA3] hover:text-[#F5F5F7]"
+              className="absolute right-4 p-1 rounded-full text-[#989AA3] hover:text-white hover:bg-white/10 transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
           )}
         </div>
+      </div>
 
-        {/* Filter Tags */}
-        <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-          {tags.map((tag) => (
+      {/* Catalog Source & Genre Filters */}
+      <div className="space-y-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-xs font-semibold uppercase tracking-wider text-[#989AA3] mr-1">
+            Source:
+          </span>
+          <button
+            onClick={() => setSourceFilter('all')}
+            className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
+              sourceFilter === 'all'
+                ? 'bg-white text-black shadow-sm'
+                : 'bg-white/[0.05] text-[#989AA3] hover:text-white hover:bg-white/10 border border-white/10'
+            }`}
+          >
+            All Sources
+          </button>
+          <button
+            onClick={() => setSourceFilter('r2')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
+              sourceFilter === 'r2'
+                ? 'bg-cyan-500 text-black shadow-sm'
+                : 'bg-white/[0.05] text-[#989AA3] hover:text-cyan-300 hover:bg-cyan-500/10 border border-white/10'
+            }`}
+          >
+            <Cloud className="w-3.5 h-3.5" />
+            <span>Cloudflare R2</span>
+          </button>
+          <button
+            onClick={() => setSourceFilter('local')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all ${
+              sourceFilter === 'local'
+                ? 'bg-purple-500 text-white shadow-sm'
+                : 'bg-white/[0.05] text-[#989AA3] hover:text-purple-300 hover:bg-purple-500/10 border border-white/10'
+            }`}
+          >
+            <Music2 className="w-3.5 h-3.5" />
+            <span>User Audio</span>
+          </button>
+        </div>
+
+        {/* Genre Filter Pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
+          {genres.map((g) => (
             <button
-              key={tag}
-              onClick={() => setSelectedTag(tag)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition-all ${
-                selectedTag === tag
-                  ? 'bg-white text-[#08090C] font-semibold'
-                  : 'bg-white/[0.05] text-[#989AA3] hover:text-[#F5F5F7] hover:bg-white/[0.1] border border-white/5'
+              key={g}
+              onClick={() => setSelectedGenre(g)}
+              className={`px-3 py-1 rounded-full text-xs font-medium transition-all ${
+                selectedGenre === g
+                  ? 'bg-white text-black font-semibold shadow-sm'
+                  : 'bg-white/[0.04] text-[#989AA3] hover:text-white hover:bg-white/[0.08] border border-white/5'
               }`}
             >
-              {tag}
+              {g}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Notice / Informational State */}
-      {spotifySearchNotice && (
-        <div className="p-4 rounded-2xl bg-[#1DB954]/10 border border-[#1DB954]/25 text-xs text-[#1DB954] max-w-xl mx-auto text-center backdrop-blur-xl">
-          {spotifySearchNotice}
-        </div>
-      )}
-
       {/* Results Section */}
       <div className="space-y-8">
-        {combinedTracks.length > 0 ? (
-          <div>
-            <TrackList
-              tracks={combinedTracks}
-              title={`Tracks (${combinedTracks.length})`}
-              subtitle={query ? `Results matching "${query}"` : undefined}
-            />
-
-            {combinedAlbums.length > 0 && (
-              <div className="mt-8">
-                <AlbumGallery
-                  title={`Albums (${combinedAlbums.length})`}
-                  albums={combinedAlbums}
-                  onSelectAlbum={onSelectAlbum}
-                />
-              </div>
-            )}
+        {/* Matching Tracks */}
+        <div>
+          <div className="flex items-center justify-between px-1 mb-4">
+            <h3 className="text-xl font-bold tracking-tight text-[#F5F5F7] font-['Outfit']">
+              {query ? `Tracks matching "${query}"` : 'All Tracks'}
+            </h3>
+            <span className="text-xs text-[#989AA3] font-mono">
+              {filteredTracks.length} track{filteredTracks.length !== 1 ? 's' : ''}
+            </span>
           </div>
-        ) : (
-          !isSearchingSpotify && (
-            <div className="p-16 text-center rounded-[28px] bg-white/[0.03] border border-white/10 backdrop-blur-xl max-w-lg mx-auto">
-              <Music2 className="w-10 h-10 text-white/20 mx-auto mb-3" />
-              <h3 className="text-base font-semibold text-[#F5F5F7]">No results found</h3>
+
+          {filteredTracks.length > 0 ? (
+            <TrackList tracks={filteredTracks} showHeader={false} />
+          ) : (
+            <div className="p-12 text-center rounded-[28px] bg-white/[0.03] border border-white/10 backdrop-blur-xl">
+              <Music2 className="w-10 h-10 text-white/20 mx-auto mb-2" />
+              <p className="text-sm font-semibold text-white">No tracks found</p>
               <p className="text-xs text-[#989AA3] mt-1">
-                {query
-                  ? 'Try searching with another term or switch your catalog filter.'
-                  : 'Type a query to search across WAVEN and Spotify.'}
+                Try searching with a different title, artist, or genre keyword.
               </p>
             </div>
-          )
+          )}
+        </div>
+
+        {/* Matching Albums */}
+        {filteredAlbums.length > 0 && (
+          <div className="pt-4">
+            <div className="flex items-center justify-between px-1 mb-4">
+              <h3 className="text-xl font-bold tracking-tight text-[#F5F5F7] font-['Outfit']">
+                Albums
+              </h3>
+              <span className="text-xs text-[#989AA3] font-mono">
+                {filteredAlbums.length} album{filteredAlbums.length !== 1 ? 's' : ''}
+              </span>
+            </div>
+            <AlbumGallery
+              title=""
+              subtitle=""
+              albums={filteredAlbums}
+              onSelectAlbum={onSelectAlbum}
+            />
+          </div>
         )}
       </div>
     </div>

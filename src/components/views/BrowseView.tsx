@@ -1,6 +1,6 @@
-import React from 'react';
-import { Volume2 } from 'lucide-react';
-import { ALBUMS, PLAYLISTS, TRACKS } from '../../data/mockMusic';
+import React, { useState } from 'react';
+import { Volume2, Sparkles, Play, Disc3, Cloud } from 'lucide-react';
+import { PLAYLISTS, TRACKS, ALBUMS } from '../../data/mockMusic';
 import { Album } from '../../types/music';
 import { useAudio } from '../../context/AudioContext';
 
@@ -9,40 +9,61 @@ interface BrowseViewProps {
 }
 
 export const BrowseView: React.FC<BrowseViewProps> = ({ onSelectAlbum }) => {
-  const { playTrack } = useAudio();
+  const { playTrack, catalogTracks, catalogAlbums } = useAudio();
+  const [activeMood, setActiveMood] = useState<string | null>(null);
 
-  const GENRES_MOODS = [
+  const MOOD_CHANNELS = [
     {
-      name: 'Spatial Chill',
-      description: 'Acoustic textures and calm field recordings',
-      track: TRACKS[3],
+      name: 'Electronic Beats',
+      genre: 'Electronic',
+      description: 'Futuristic synthscapes, basslines, and modular rhythms',
+      accentColor: '#CC0FE0',
     },
     {
-      name: 'Neo-Classical',
-      description: 'Solo piano and acoustic chamber strings',
-      track: TRACKS[1],
+      name: 'Acoustic & Indie Rock',
+      genre: 'Rock',
+      description: 'Driving acoustic guitars, percussion, and warm rhythm sections',
+      accentColor: '#E0364B',
     },
     {
-      name: 'Modular IDM',
-      description: 'Synthetic pulses and rhythmic modular patterns',
-      track: TRACKS[2],
+      name: 'Ambient Spaces',
+      genre: 'Ambient',
+      description: 'Spatial field decay, modular textures, and tranquil soundscapes',
+      accentColor: '#7B61FF',
     },
     {
-      name: 'Deep Focus',
-      description: 'Minimal instrumental soundscapes for clarity',
-      track: TRACKS[0],
+      name: 'Neo-Classical & Piano',
+      genre: 'Classical',
+      description: 'Modern piano works, chamber strings, and delicate harmonics',
+      accentColor: '#4E95FF',
     },
     {
-      name: 'Modern Classical',
-      description: 'Orchestral arrangements with warm decay',
-      track: TRACKS[6],
+      name: 'Lo-Fi Drift',
+      genre: 'Lo-Fi',
+      description: 'Tape warmth, relaxed tempos, and gentle atmospheric beats',
+      accentColor: '#00C896',
     },
     {
-      name: 'Night Waves',
-      description: 'Subdued bass and midnight down-tempo melodies',
-      track: TRACKS[5],
+      name: 'Cinematic Soundscapes',
+      genre: 'Soundtrack',
+      description: 'Sweeping orchestral themes and emotive soundtrack compositions',
+      accentColor: '#FF6B4A',
     },
   ];
+
+  const handleMoodSelect = (mood: typeof MOOD_CHANNELS[0]) => {
+    setActiveMood(mood.name);
+    const pool = catalogTracks.length > 0 ? catalogTracks : TRACKS;
+    const matching = pool.filter((t) => t.genre.toLowerCase().includes(mood.genre.toLowerCase()));
+
+    if (matching.length > 0) {
+      playTrack(matching[0], matching);
+    } else if (pool.length > 0) {
+      playTrack(pool[0], pool);
+    }
+  };
+
+  const displayAlbums = catalogAlbums.length > 0 ? catalogAlbums : ALBUMS;
 
   return (
     <div className="space-y-10 pb-28 pt-2">
@@ -52,107 +73,155 @@ export const BrowseView: React.FC<BrowseViewProps> = ({ onSelectAlbum }) => {
           Browse
         </h1>
         <p className="text-sm text-[#989AA3] mt-1">
-          Explore soundscapes and master albums
+          Explore soundscapes, Cloudflare R2 master albums, and curated spatial channels
         </p>
       </div>
 
-      {/* Featured Spatial Audio Banner - Clean Solid Charcoal Glass */}
-      <div className="relative rounded-[28px] overflow-hidden p-8 sm:p-10 border border-white/10 bg-[#12141c]/70 backdrop-blur-3xl shadow-xl">
-        <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="space-y-3 max-w-xl">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/[0.08] border border-white/10 text-white text-xs font-medium">
-              <span>Spatial Audio Format</span>
-            </div>
-            <h2 className="text-2xl sm:text-3xl font-bold text-[#F5F5F7]">
-              Multi-dimensional acoustic space
-            </h2>
-            <p className="text-sm text-[#989AA3] leading-relaxed">
-              Mastered for headphone depth and spatial perception with natural reverberation.
-            </p>
-          </div>
+      {/* Mood & Soundscape Channels */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between px-1">
+          <h2 className="text-xl font-bold tracking-tight text-[#F5F5F7] font-['Outfit']">
+            Soundscape Channels
+          </h2>
+          <span className="text-xs text-[#989AA3]">Instant playback</span>
+        </div>
 
-          <button
-            onClick={() => playTrack(TRACKS[0], TRACKS)}
-            className="flex items-center gap-2.5 px-6 py-3 rounded-full bg-white text-[#08090C] font-semibold text-sm hover:bg-[#F5F5F7] active:scale-95 shadow-md transition-all whitespace-nowrap"
-          >
-            <span>Play Spatial Showcase</span>
-          </button>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {MOOD_CHANNELS.map((mood) => {
+            const isActive = activeMood === mood.name;
+
+            return (
+              <div
+                key={mood.name}
+                onClick={() => handleMoodSelect(mood)}
+                className="group relative p-5 rounded-3xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 hover:border-white/20 backdrop-blur-2xl transition-all duration-300 cursor-pointer overflow-hidden shadow-lg hover:shadow-2xl"
+              >
+                {/* Glow accent */}
+                <div
+                  className="absolute -right-8 -bottom-8 w-32 h-32 rounded-full blur-2xl opacity-20 group-hover:opacity-40 transition-opacity"
+                  style={{ backgroundColor: mood.accentColor }}
+                />
+
+                <div className="relative z-10 flex items-start justify-between">
+                  <div className="w-10 h-10 rounded-2xl flex items-center justify-center bg-white/10 text-white group-hover:scale-105 transition-transform">
+                    <Volume2 className="w-5 h-5" style={{ color: mood.accentColor }} />
+                  </div>
+
+                  <button
+                    className={`w-9 h-9 rounded-full flex items-center justify-center transition-all shadow-md ${
+                      isActive
+                        ? 'bg-white text-black scale-100'
+                        : 'bg-white/15 text-white opacity-0 group-hover:opacity-100 group-hover:scale-100 scale-90'
+                    }`}
+                  >
+                    <Play className="w-4 h-4 fill-current ml-0.5" />
+                  </button>
+                </div>
+
+                <div className="relative z-10 mt-6">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-base font-semibold text-white tracking-wide font-['Outfit']">
+                      {mood.name}
+                    </h3>
+                  </div>
+                  <p className="text-xs text-[#989AA3] mt-1 line-clamp-2 leading-relaxed">
+                    {mood.description}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
-      {/* Acoustic Landscapes & Moods - Clean Liquid Glass (Single Tone) */}
-      <section>
-        <h2 className="text-xl font-bold text-[#F5F5F7] font-['Outfit'] mb-4 px-1">
-          Categories & Moods
-        </h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {GENRES_MOODS.map((item, idx) => (
-            <div
-              key={idx}
-              onClick={() => playTrack(item.track, TRACKS)}
-              className="group relative p-6 rounded-[24px] bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.08] hover:border-white/20 backdrop-blur-2xl transition-all duration-200 cursor-pointer shadow-glass-sm hover:-translate-y-1"
-            >
-              <div className="flex flex-col justify-between h-32">
-                <div>
-                  <h3 className="text-lg font-bold text-[#F5F5F7] group-hover:text-white transition-colors">
-                    {item.name}
-                  </h3>
-                  <p className="text-xs text-[#989AA3] mt-1.5 leading-relaxed">
-                    {item.description}
-                  </p>
-                </div>
-                
-                <div className="flex items-center justify-between text-xs font-mono text-[#989AA3] pt-2 border-t border-white/[0.06]">
-                  <span className="flex items-center gap-1.5">
-                    <Volume2 className="w-3.5 h-3.5 text-white/60" />
-                    {item.track.artist}
-                  </span>
-                  <span className="text-[11px] text-white font-medium group-hover:underline">Play →</span>
-                </div>
-              </div>
-            </div>
-          ))}
+      {/* Featured Albums Gallery */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between px-1">
+          <div className="flex items-center gap-2">
+            <h2 className="text-xl font-bold tracking-tight text-[#F5F5F7] font-['Outfit']">
+              Featured Albums
+            </h2>
+            <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 font-mono font-medium border border-cyan-500/30">
+              Cloudflare R2
+            </span>
+          </div>
+          <span className="text-xs text-[#989AA3] font-mono">
+            {displayAlbums.length} collections
+          </span>
         </div>
-      </section>
 
-      {/* Featured Editorial Playlists */}
-      <section>
-        <h2 className="text-xl font-bold text-[#F5F5F7] font-['Outfit'] mb-4 px-1">
-          Curated Playlists
-        </h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {PLAYLISTS.map((playlist) => (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+          {displayAlbums.slice(0, 12).map((album) => (
             <div
-              key={playlist.id}
-              onClick={() => {
-                if (playlist.tracks.length > 0) {
-                  playTrack(playlist.tracks[0], playlist.tracks);
-                }
-              }}
-              className="group p-4 rounded-[24px] bg-white/[0.035] hover:bg-white/[0.07] border border-white/[0.08] hover:border-white/20 backdrop-blur-xl transition-all cursor-pointer shadow-glass-sm hover:-translate-y-1"
+              key={album.id}
+              onClick={() => onSelectAlbum(album)}
+              className="group cursor-pointer space-y-2.5 p-3 rounded-2xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/5 hover:border-white/15 transition-all"
             >
-              <div className="aspect-video w-full rounded-2xl overflow-hidden mb-3.5 relative">
+              <div className="relative aspect-square rounded-xl overflow-hidden bg-black/40 border border-white/10 shadow-md">
                 <img
-                  src={playlist.artwork}
-                  alt={playlist.title}
+                  src={album.artwork}
+                  alt={album.title}
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-transparent to-transparent flex items-end p-3">
-                  <span className="text-[11px] font-mono text-white/90">
-                    {playlist.tracks.length} Tracks
-                  </span>
+                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-full bg-white text-black flex items-center justify-center shadow-lg">
+                    <Play className="w-4 h-4 fill-current ml-0.5" />
+                  </div>
                 </div>
               </div>
-              <h3 className="text-base font-semibold text-[#F5F5F7] group-hover:text-white transition-colors">
-                {playlist.title}
-              </h3>
-              <p className="text-xs text-[#989AA3] mt-1 line-clamp-2">
-                {playlist.description}
-              </p>
+
+              <div>
+                <h4 className="text-xs font-semibold text-white truncate">
+                  {album.title}
+                </h4>
+                <p className="text-[11px] text-[#989AA3] truncate">
+                  {album.artist}
+                </p>
+              </div>
             </div>
           ))}
         </div>
-      </section>
+      </div>
+
+      {/* Curated Playlists */}
+      <div className="space-y-4">
+        <div className="px-1">
+          <h2 className="text-xl font-bold tracking-tight text-[#F5F5F7] font-['Outfit']">
+            Curated Playlists
+          </h2>
+          <p className="text-xs text-[#989AA3] mt-0.5">
+            Handcrafted track sequences for spatial listening
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          {PLAYLISTS.map((pl) => (
+            <div
+              key={pl.id}
+              onClick={() => {
+                if (pl.tracks.length > 0) {
+                  playTrack(pl.tracks[0], pl.tracks);
+                }
+              }}
+              className="group p-4 rounded-3xl bg-white/[0.03] hover:bg-white/[0.07] border border-white/10 hover:border-white/20 transition-all cursor-pointer flex items-center gap-4"
+            >
+              <img
+                src={pl.artwork}
+                alt={pl.title}
+                className="w-14 h-14 rounded-2xl object-cover border border-white/10 shadow-md flex-shrink-0"
+              />
+              <div className="min-w-0 flex-1">
+                <h4 className="text-sm font-semibold text-white truncate group-hover:text-cyan-300 transition-colors">
+                  {pl.title}
+                </h4>
+                <p className="text-xs text-[#989AA3] truncate mt-0.5">
+                  {pl.description || `${pl.tracks.length} tracks`}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 };
