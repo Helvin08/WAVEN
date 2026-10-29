@@ -30,7 +30,8 @@ import {
   setStoredR2AdminKey,
   getR2AudioStreamUrl,
   getR2ArtworkUrl,
-  WorkerHealthStatus
+  WorkerHealthStatus,
+  R2UploadResult
 } from '../../services/r2';
 import { 
   saveTrackToFirestore, 
@@ -38,6 +39,15 @@ import {
   toggleTrackPublication, 
   updateTrackInFirestore 
 } from '../../services/firestoreTracks';
+
+type UploadStage = 
+  | 'idle' 
+  | 'uploading_audio' 
+  | 'uploading_artwork' 
+  | 'saving_metadata' 
+  | 'refreshing_catalog' 
+  | 'completed' 
+  | 'error';
 
 interface AdminTrackManagerModalProps {
   isOpen: boolean;
@@ -72,12 +82,20 @@ export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
   const [artworkPreview, setArtworkPreview] = useState<string | null>(null);
   const [audioDuration, setAudioDuration] = useState<number>(0);
 
-  // Upload progress & feedback
+  // Staged Upload progress & feedback
   const [isUploading, setIsUploading] = useState(false);
+  const [uploadStage, setUploadStage] = useState<UploadStage>('idle');
+  const [audioProgress, setAudioProgress] = useState(0);
+  const [artworkProgress, setArtworkProgress] = useState(0);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploadPhase, setUploadPhase] = useState<string>('');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  // Retained upload state to prevent unnecessary R2 re-uploads on metadata retries
+  const [uploadedAudioResult, setUploadedAudioResult] = useState<R2UploadResult | null>(null);
+  const [uploadedArtworkResult, setUploadedArtworkResult] = useState<R2UploadResult | null>(null);
+  const [stableTrackId, setStableTrackId] = useState<string | null>(null);
 
   // Worker Settings State
   const [workerUrl, setWorkerUrl] = useState(getR2WorkerUrl);
@@ -170,7 +188,7 @@ export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
     setArtworkPreview(URL.createObjectURL(file));
   };
 
-  // Reset form
+  // Reset form and cleared upload state
   const resetForm = () => {
     setTitle('');
     setArtist('');
@@ -181,15 +199,39 @@ export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
     setArtworkFile(null);
     setArtworkPreview(null);
     setAudioDuration(0);
+    setAudioProgress(0);
+    setArtworkProgress(0);
     setUploadProgress(0);
     setUploadPhase('');
+    setUploadStage('idle');
+    setErrorMessage(null);
+    setUploadedAudioResult(null);
+    setUploadedArtworkResult(null);
+    setStableTrackId(null);
+  };
+
+  // Safe discard of retained R2 object if admin aborts metadata save
+  const handleDiscardRetainedUpload = async () => {
+    if (uploadedAudioResult) {
+      try {
+        await deleteR2TrackFiles(uploadedAudioResult.key, uploadedArtworkResult?.key);
+      } catch (err: any) {
+        if (import.meta.env.DEV) {
+          console.warn('[WAVEN Admin] R2 cleanup notice:', err?.message || err);
+        }
+      }
+    }
+    setUploadedAudioResult(null);
+    setUploadedArtworkResult(null);
+    setStableTrackId(null);
+    setUploadStage('idle');
     setErrorMessage(null);
   };
 
-  // Upload handler
+  // Upload handler with separated progress stages, finite timeout, and retry support
   const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!audioFile) {
+    if (!audioFile && !uploadedAudioResult) {
       setErrorMessage('Please select an audio file (MP3, WAV, or M4A).');
       return;
     }
@@ -201,34 +243,59 @@ export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
     setIsUploading(true);
     setErrorMessage(null);
     setSuccessMessage(null);
-    setUploadProgress(10);
-    setUploadPhase('Uploading audio to Cloudflare R2 bucket "waven"...');
+
+    // Stable track ID to ensure idempotent writes on retries
+    const currentTrackId = stableTrackId || `r2-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+    setStableTrackId(currentTrackId);
 
     try {
-      // 1. Upload audio to Cloudflare R2
-      const audioResult = await uploadR2File(audioFile, 'audio', (pct) => {
-        setUploadProgress(Math.round(pct * 0.6));
-      });
+      // 1. Upload audio to Cloudflare R2 (skipped if already retained from previous step)
+      let audioResult = uploadedAudioResult;
+      if (!audioResult) {
+        if (!audioFile) {
+          throw new Error('Audio file is missing.');
+        }
+        setUploadStage('uploading_audio');
+        setAudioProgress(0);
+        setUploadPhase(`Uploading audio (${(audioFile.size / (1024 * 1024)).toFixed(2)} MB) to Cloudflare R2...`);
 
-      // 2. Upload artwork if present, or use default Apple Liquid Glass artwork
+        audioResult = await uploadR2File(audioFile, 'audio', (pct) => {
+          setAudioProgress(pct);
+          setUploadProgress(pct);
+        });
+        setUploadedAudioResult(audioResult);
+        setAudioProgress(100);
+      }
+
+      // 2. Upload artwork if present (skipped if already retained)
+      let artworkResult = uploadedArtworkResult;
       let finalArtworkUrl = 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1000&q=85';
       let artworkKey: string | undefined = undefined;
 
-      if (artworkFile) {
+      if (artworkFile && !artworkResult) {
+        setUploadStage('uploading_artwork');
+        setArtworkProgress(0);
         setUploadPhase('Uploading album artwork to Cloudflare R2...');
-        const artworkResult = await uploadR2File(artworkFile, 'artwork', (pct) => {
-          setUploadProgress(60 + Math.round(pct * 0.3));
+
+        artworkResult = await uploadR2File(artworkFile, 'artwork', (pct) => {
+          setArtworkProgress(pct);
         });
+        setUploadedArtworkResult(artworkResult);
+        setArtworkProgress(100);
+      }
+
+      if (artworkResult) {
         finalArtworkUrl = artworkResult.artworkUrl || getR2ArtworkUrl(artworkResult.key);
         artworkKey = artworkResult.key;
       }
 
+      // 3. Save track metadata to Firestore with finite timeout
+      setUploadStage('saving_metadata');
       setUploadPhase('Saving track metadata to Firestore...');
-      setUploadProgress(95);
+      setUploadProgress(100);
 
-      // 3. Save track metadata to Firestore
       const newTrack: Track = {
-        id: `r2-${Date.now()}`,
+        id: currentTrackId,
         title: title.trim(),
         artist: artist.trim() || 'WAVEN Producer',
         album: album.trim() || 'WAVEN Masterpieces',
@@ -244,21 +311,41 @@ export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
         accentColor: '#8ca9ff',
         source: 'r2',
         uploadedAt: Date.now(),
-        fileName: audioFile.name,
-        fileSize: audioFile.size,
+        fileName: audioFile?.name || audioResult.originalName,
+        fileSize: audioFile?.size || audioResult.size,
         mimeType: audioResult.mimeType,
       };
 
       await saveTrackToFirestore(newTrack);
+
+      // 4. Refresh catalog
+      setUploadStage('refreshing_catalog');
+      setUploadPhase('Updating catalog...');
       await refreshCatalog();
 
-      setUploadProgress(100);
+      // 5. Complete
+      setUploadStage('completed');
       setUploadPhase('Done!');
       setSuccessMessage(`"${newTrack.title}" successfully uploaded to R2 and saved to Firestore!`);
+      
+      // Clear retained state upon complete success
+      setUploadedAudioResult(null);
+      setUploadedArtworkResult(null);
+      setStableTrackId(null);
       resetForm();
     } catch (err: any) {
-      console.error('Upload failed:', err);
-      setErrorMessage(err.message || 'Upload to Cloudflare R2 failed. Please verify your Worker URL and Admin API Key.');
+      setUploadStage('error');
+      if (import.meta.env.DEV) {
+        console.error('[WAVEN Admin Upload Error]:', err);
+      }
+
+      if (uploadedAudioResult) {
+        setErrorMessage(
+          `Audio file is safely uploaded to Cloudflare R2 ("${uploadedAudioResult.key}"), but saving metadata failed: ${err.message || 'Firestore write error'}. You can safely retry without re-uploading the audio file.`
+        );
+      } else {
+        setErrorMessage(err.message || 'Upload to Cloudflare R2 failed. Please verify your Worker URL and Admin API Key.');
+      }
     } finally {
       setIsUploading(false);
     }
@@ -586,34 +673,117 @@ export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
                 </div>
               </div>
 
-              {/* Progress Bar */}
+              {/* Retained Audio in R2 Notice (when Firestore save failed and retry is available) */}
+              {uploadedAudioResult && (
+                <div className="p-3.5 rounded-2xl bg-cyan-500/[0.08] border border-cyan-500/30 flex items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-7 h-7 rounded-lg bg-cyan-500/20 text-cyan-300 flex items-center justify-center flex-shrink-0">
+                      <CheckCircle2 className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="font-semibold text-white truncate">
+                        Audio preserved in Cloudflare R2: <span className="font-mono text-cyan-300">{uploadedAudioResult.key}</span>
+                      </p>
+                      <p className="text-[11px] text-[#989AA3]">
+                        {(uploadedAudioResult.size / (1024 * 1024)).toFixed(2)} MB • You can retry saving metadata without re-uploading the audio.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleDiscardRetainedUpload}
+                    disabled={isUploading}
+                    className="px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-red-500/20 text-[#989AA3] hover:text-red-300 text-[11px] transition-colors flex-shrink-0"
+                  >
+                    Discard
+                  </button>
+                </div>
+              )}
+
+              {/* Staged Progress Indicator */}
               {isUploading && (
-                <div className="space-y-2 p-4 rounded-2xl bg-white/[0.04] border border-white/10">
+                <div className="space-y-2.5 p-4 rounded-2xl bg-white/[0.04] border border-white/10">
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-cyan-300 font-medium flex items-center gap-2">
                       <RefreshCw className="w-3.5 h-3.5 animate-spin" />
                       {uploadPhase}
                     </span>
-                    <span className="font-mono text-white/90">{uploadProgress}%</span>
+                    <span className="font-mono text-white/90">
+                      {uploadStage === 'uploading_audio'
+                        ? `${audioProgress}%`
+                        : uploadStage === 'uploading_artwork'
+                        ? `${artworkProgress}%`
+                        : uploadStage === 'saving_metadata'
+                        ? 'Writing...'
+                        : '100%'}
+                    </span>
                   </div>
+
                   <div className="w-full h-2 rounded-full bg-black/40 overflow-hidden">
                     <div 
-                      className="h-full bg-gradient-to-r from-cyan-400 to-blue-500 transition-all duration-300"
-                      style={{ width: `${uploadProgress}%` }}
+                      className={`h-full bg-gradient-to-r from-cyan-400 to-blue-500 transition-all duration-300 ${
+                        uploadStage === 'saving_metadata' ? 'animate-pulse w-full' : ''
+                      }`}
+                      style={{ 
+                        width: uploadStage === 'uploading_audio' 
+                          ? `${audioProgress}%` 
+                          : uploadStage === 'uploading_artwork' 
+                          ? `${artworkProgress}%` 
+                          : '100%' 
+                      }}
                     />
                   </div>
+
+                  {uploadStage === 'uploading_audio' && audioFile && (
+                    <p className="text-[10px] text-[#989AA3] font-mono">
+                      Step 1 of 2: Uploading {((audioFile.size * audioProgress) / (100 * 1024 * 1024)).toFixed(2)} MB of {(audioFile.size / (1024 * 1024)).toFixed(2)} MB to Cloudflare R2 bucket "waven"
+                    </p>
+                  )}
+                  {uploadStage === 'saving_metadata' && (
+                    <p className="text-[10px] text-cyan-300/80">
+                      Step 2 of 2: Writing track document to Firestore collection "waven_tracks" (timeout-protected)
+                    </p>
+                  )}
                 </div>
               )}
 
-              {/* Submit Button */}
-              <div className="pt-2 flex justify-end">
+              {/* Submit / Retry Actions */}
+              <div className="pt-2 flex items-center justify-end gap-3">
+                {uploadedAudioResult && !isUploading && (
+                  <button
+                    type="button"
+                    onClick={handleDiscardRetainedUpload}
+                    className="px-4 py-3 rounded-full bg-white/[0.06] hover:bg-white/10 text-xs font-semibold text-[#989AA3] hover:text-white transition-colors"
+                  >
+                    Discard & Start Over
+                  </button>
+                )}
+
                 <button
                   type="submit"
-                  disabled={isUploading || !audioFile}
-                  className="flex items-center gap-2 px-6 py-3 rounded-full bg-white text-black text-xs font-semibold hover:bg-[#F5F5F7] active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-all shadow-xl shadow-white/10"
+                  disabled={isUploading || (!audioFile && !uploadedAudioResult)}
+                  className={`flex items-center gap-2 px-6 py-3 rounded-full text-xs font-semibold active:scale-95 disabled:opacity-50 disabled:pointer-events-none transition-all shadow-xl shadow-white/10 ${
+                    uploadedAudioResult
+                      ? 'bg-gradient-to-r from-cyan-400 to-blue-500 text-black hover:opacity-95'
+                      : 'bg-white text-black hover:bg-[#F5F5F7]'
+                  }`}
                 >
-                  <Upload className="w-4 h-4" />
-                  <span>{isUploading ? 'Uploading to R2...' : 'Publish to Cloudflare R2'}</span>
+                  {isUploading ? (
+                    <>
+                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <span>{uploadPhase || 'Processing...'}</span>
+                    </>
+                  ) : uploadedAudioResult ? (
+                    <>
+                      <RefreshCw className="w-4 h-4" />
+                      <span>Retry Saving to Firestore</span>
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="w-4 h-4" />
+                      <span>Publish to Cloudflare R2</span>
+                    </>
+                  )}
                 </button>
               </div>
             </form>

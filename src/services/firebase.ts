@@ -18,14 +18,34 @@ import {
 } from 'firebase/firestore';
 import { UserProfile } from '../types/music';
 
-// Firebase configuration from environment or fallback
+// Helper to determine if an API key is a live, valid Google API key rather than a placeholder
+export const isConfiguredFirebaseApiKey = (key?: string | null): boolean => {
+  if (!key) return false;
+  const trimmed = key.trim();
+  if (
+    !trimmed ||
+    trimmed === 'YOUR_FIREBASE_API_KEY' ||
+    trimmed.includes('YOUR_FIREBASE') ||
+    trimmed.includes('CHANGE_ME') ||
+    trimmed.startsWith('AIzaSyMockKey') ||
+    trimmed.length < 20
+  ) {
+    return false;
+  }
+  return true;
+};
+
+const rawApiKey = import.meta.env.VITE_FIREBASE_API_KEY;
+const isLiveKey = isConfiguredFirebaseApiKey(rawApiKey);
+
+// Firebase configuration aligned with project "waven-5be30"
 const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY || "AIzaSyMockKeyForWavenMusicGlass",
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "waven-music.firebaseapp.com",
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "waven-music",
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "waven-music.appspot.com",
-  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "1234567890",
-  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:1234567890:web:abcdef123456"
+  apiKey: isLiveKey ? rawApiKey!.trim() : "AIzaSyMockKeyForWavenMusicGlass",
+  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "waven-5be30.firebaseapp.com",
+  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "waven-5be30",
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "waven-5be30.appspot.com",
+  messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "701495742182",
+  appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:701495742182:web:31fca69e24c684c16f7527"
 };
 
 let app: FirebaseApp | null = null;
@@ -33,18 +53,28 @@ let auth: Auth | null = null;
 let db: Firestore | null = null;
 let isRealFirebase = false;
 
-try {
-  if (import.meta.env.VITE_FIREBASE_API_KEY) {
+if (isLiveKey) {
+  try {
     app = getApps().length === 0 ? initializeApp(firebaseConfig) : getApps()[0];
     auth = getAuth(app);
     db = getFirestore(app);
     isRealFirebase = true;
-    console.log("WAVEN: Connected to live Firebase");
-  } else {
-    console.log("WAVEN: Running with Local Glass Storage & Emulated Apple Account");
+    if (import.meta.env.DEV) {
+      console.log(`[WAVEN Firebase] Connected to live project: ${firebaseConfig.projectId}`);
+    }
+  } catch (err: any) {
+    console.warn("[WAVEN Firebase] Initialization failed, using local catalog mode:", err?.message || err);
+    isRealFirebase = false;
+    db = null;
+    auth = null;
   }
-} catch (err) {
-  console.warn("WAVEN: Firebase initialization fallback active:", err);
+} else {
+  isRealFirebase = false;
+  db = null;
+  auth = null;
+  if (import.meta.env.DEV) {
+    console.log("[WAVEN Firebase] Local Glass Storage mode active (no live Firebase API key configured).");
+  }
 }
 
 // Local mock user persistence
@@ -165,5 +195,5 @@ export const getInitialUser = (): UserProfile => {
   };
 };
 
-export { auth, db };
+export { auth, db, isRealFirebase };
 

@@ -22,12 +22,53 @@ import {
   where, 
   orderBy 
 } from 'firebase/firestore';
-import { db } from './firebase';
+import { db, isRealFirebase } from './firebase';
 import { Track, Album } from '../types/music';
 import { getR2AudioStreamUrl, getR2ArtworkUrl } from './r2';
 
 const TRACKS_COLLECTION = 'waven_tracks';
 const LOCAL_TRACKS_CACHE_KEY = 'waven_firestore_tracks_cache';
+
+export const FIRESTORE_WRITE_TIMEOUT_MS = 12000; // 12s finite timeout for metadata writes
+export const FIRESTORE_FETCH_TIMEOUT_MS = 6000;  // 6s finite timeout for catalog queries
+
+export class FirestoreWriteError extends Error {
+  code?: string;
+  isPermissionDenied?: boolean;
+  isTimeout?: boolean;
+  constructor(message: string, options?: { code?: string; isPermissionDenied?: boolean; isTimeout?: boolean }) {
+    super(message);
+    this.name = 'FirestoreWriteError';
+    this.code = options?.code;
+    this.isPermissionDenied = options?.isPermissionDenied;
+    this.isTimeout = options?.isTimeout;
+  }
+}
+
+/**
+ * Execute a Firestore promise with a strict timeout to prevent indefinite hangs.
+ */
+async function withTimeout<T>(
+  promise: Promise<T>, 
+  timeoutMs: number, 
+  operationDescription: string
+): Promise<T> {
+  let timer: any;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new FirestoreWriteError(
+        `${operationDescription} timed out after ${Math.round(timeoutMs / 1000)}s. Please verify your Firestore network connection and permissions.`,
+        { isTimeout: true, code: 'deadline-exceeded' }
+      ));
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * Validates that a track is stored in Cloudflare R2 bucket 'waven'.
@@ -101,7 +142,7 @@ export const setCachedTracks = (tracks: Track[]) => {
  * If live Firestore is not active, returns cached local R2 tracks.
  */
 export const getCatalogTracks = async (isAdmin: boolean = false): Promise<Track[]> => {
-  if (db) {
+  if (isRealFirebase && db) {
     try {
       const colRef = collection(db, TRACKS_COLLECTION);
       let q;
@@ -115,7 +156,11 @@ export const getCatalogTracks = async (isAdmin: boolean = false): Promise<Track[
         );
       }
 
-      const snapshot = await getDocs(q);
+      const snapshot = await withTimeout(
+        getDocs(q),
+        FIRESTORE_FETCH_TIMEOUT_MS,
+        'Fetching tracks from Firestore'
+      );
       const rawTracks: Track[] = [];
       snapshot.forEach((docSnap) => {
         rawTracks.push({ id: docSnap.id, ...(docSnap.data() as any) });
@@ -126,8 +171,10 @@ export const getCatalogTracks = async (isAdmin: boolean = false): Promise<Track[
 
       setCachedTracks(r2Tracks);
       return r2Tracks;
-    } catch (err) {
-      console.warn('Live Firestore catalog fetch failed, falling back to local cache:', err);
+    } catch (err: any) {
+      if (import.meta.env.DEV) {
+        console.warn('[WAVEN Catalog] Live Firestore fetch notice, using cached tracks:', err?.message || err);
+      }
     }
   }
 
@@ -140,30 +187,67 @@ export const getCatalogTracks = async (isAdmin: boolean = false): Promise<Track[
 };
 
 /**
- * Save new track metadata into Firestore.
+ * Save new track metadata into Firestore with finite timeout and stable ID.
  */
 export const saveTrackToFirestore = async (track: Track): Promise<Track> => {
-  const trackId = track.id || `trk-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+  if (!isValidR2Track(track)) {
+    throw new Error('Track validation failed: missing valid Cloudflare R2 audioKey.');
+  }
+
+  // Stable track ID: either caller provided or deterministically derived from R2 audioKey
+  const stableId = track.id && track.id.trim()
+    ? track.id.trim()
+    : `r2-${track.audioKey.replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+
   const trackToSave: Track = {
     ...track,
-    id: trackId,
+    id: stableId,
     source: 'r2',
     publicationStatus: track.publicationStatus || 'published',
     uploadedAt: track.uploadedAt || Date.now(),
   };
 
-  if (db) {
+  if (isRealFirebase && db) {
     try {
-      const docRef = doc(db, TRACKS_COLLECTION, trackId);
-      await setDoc(docRef, trackToSave);
-    } catch (err) {
-      console.warn('Firestore setDoc failed, persisting to local cache only:', err);
+      const docRef = doc(db, TRACKS_COLLECTION, stableId);
+      await withTimeout(
+        setDoc(docRef, trackToSave),
+        FIRESTORE_WRITE_TIMEOUT_MS,
+        'Saving track metadata to Firestore'
+      );
+    } catch (err: any) {
+      const isPerm = err?.code === 'permission-denied';
+      const isTimeout = err?.isTimeout || err?.code === 'deadline-exceeded';
+      
+      let message = 'Failed to save metadata to Firestore.';
+      if (isPerm) {
+        message = 'Firestore permission denied. Administrator authorization is required to write catalog tracks.';
+      } else if (isTimeout) {
+        message = `Firestore write timed out after ${Math.round(FIRESTORE_WRITE_TIMEOUT_MS / 1000)}s. Check network or Firestore status.`;
+      } else if (err?.message) {
+        message = `Firestore error: ${err.message}`;
+      }
+
+      if (import.meta.env.DEV) {
+        console.error('[WAVEN Firestore Error]', {
+          collection: TRACKS_COLLECTION,
+          trackId: stableId,
+          code: err?.code,
+          message: err?.message,
+        });
+      }
+
+      throw new FirestoreWriteError(message, {
+        code: err?.code,
+        isPermissionDenied: isPerm,
+        isTimeout,
+      });
     }
   }
 
-  // Update local cache
+  // Update local cache so the newly saved track is instantly available in catalog
   const existing = getCachedTracks();
-  const filtered = existing.filter((t) => t.id !== trackId);
+  const filtered = existing.filter((t) => t.id !== stableId);
   setCachedTracks([trackToSave, ...filtered]);
 
   return trackToSave;
@@ -176,12 +260,18 @@ export const updateTrackInFirestore = async (
   trackId: string,
   updates: Partial<Track>
 ): Promise<void> => {
-  if (db) {
+  if (isRealFirebase && db) {
     try {
       const docRef = doc(db, TRACKS_COLLECTION, trackId);
-      await updateDoc(docRef, updates as any);
-    } catch (err) {
-      console.warn('Firestore updateDoc failed, updating local cache only:', err);
+      await withTimeout(
+        updateDoc(docRef, updates as any),
+        FIRESTORE_WRITE_TIMEOUT_MS,
+        'Updating track in Firestore'
+      );
+    } catch (err: any) {
+      if (import.meta.env.DEV) {
+        console.warn('[WAVEN Firestore] Update notice, updated local cache only:', err?.message || err);
+      }
     }
   }
 
@@ -194,12 +284,18 @@ export const updateTrackInFirestore = async (
  * Delete a track from Firestore.
  */
 export const deleteTrackFromFirestore = async (trackId: string): Promise<void> => {
-  if (db) {
+  if (isRealFirebase && db) {
     try {
       const docRef = doc(db, TRACKS_COLLECTION, trackId);
-      await deleteDoc(docRef);
-    } catch (err) {
-      console.warn('Firestore deleteDoc failed, removing from local cache only:', err);
+      await withTimeout(
+        deleteDoc(docRef),
+        FIRESTORE_WRITE_TIMEOUT_MS,
+        'Deleting track from Firestore'
+      );
+    } catch (err: any) {
+      if (import.meta.env.DEV) {
+        console.warn('[WAVEN Firestore] Delete notice, removed from local cache only:', err?.message || err);
+      }
     }
   }
 
@@ -207,6 +303,7 @@ export const deleteTrackFromFirestore = async (trackId: string): Promise<void> =
   const filtered = existing.filter((t) => t.id !== trackId);
   setCachedTracks(filtered);
 };
+
 
 /**
  * Toggle publication status between 'published' and 'draft'.
