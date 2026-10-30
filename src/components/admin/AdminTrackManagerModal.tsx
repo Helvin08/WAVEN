@@ -269,7 +269,20 @@ export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
         }
       }
     } catch (err: any) {
-      setAuthError(err.message || 'Authentication failed. Please verify credentials.');
+      const code = err?.code || '';
+      let msg = err?.message || 'Authentication failed. Please verify credentials.';
+      if (code === 'auth/invalid-credential' || code === 'auth/user-not-found' || code === 'auth/wrong-password') {
+        msg = authMode === 'signin' 
+          ? 'Invalid email or password. If you haven\'t created this account yet, click the "Create Admin Account" tab above.' 
+          : 'Unable to authenticate with these credentials.';
+      } else if (code === 'auth/email-already-in-use') {
+        msg = 'An account with this email already exists. Click the "Sign In" tab above to log in.';
+      } else if (code === 'auth/weak-password') {
+        msg = 'Password is too weak. Please use at least 6 characters.';
+      } else if (code === 'auth/invalid-email') {
+        msg = 'Please enter a valid email address.';
+      }
+      setAuthError(msg);
     } finally {
       setIsAuthenticating(false);
     }

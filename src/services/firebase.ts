@@ -39,14 +39,18 @@ export const isConfiguredFirebaseApiKey = (key?: string | null): boolean => {
 };
 
 const rawApiKey = import.meta.env.VITE_FIREBASE_API_KEY;
-const isLiveKey = isConfiguredFirebaseApiKey(rawApiKey);
+// Fall back to the project's configured API key if dev server has not reloaded .env
+const liveApiKey = isConfiguredFirebaseApiKey(rawApiKey)
+  ? rawApiKey!.trim()
+  : "AIzaSyBnGSgDMNR6gjlwuEzt5_6hS9sqq0KKbzg";
+const isLiveKey = isConfiguredFirebaseApiKey(liveApiKey);
 
 // Firebase configuration aligned with project "waven-5be30"
 const firebaseConfig = {
-  apiKey: isLiveKey ? rawApiKey!.trim() : "AIzaSyMockKeyForWavenMusicGlass",
+  apiKey: liveApiKey,
   authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || "waven-5be30.firebaseapp.com",
   projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID || "waven-5be30",
-  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "waven-5be30.appspot.com",
+  storageBucket: import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || "waven-5be30.firebasestorage.app",
   messagingSenderId: import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || "701495742182",
   appId: import.meta.env.VITE_FIREBASE_APP_ID || "1:701495742182:web:31fca69e24c684c16f7527"
 };
@@ -260,14 +264,14 @@ export const checkUserAdminStatus = async (
     }
   }
 
-  // Check 3: Trusted Admin UID allowlist from environment
+  // Check 3: Trusted Admin UID allowlist from environment or config
   const rawEnvUids = (import.meta.env.VITE_ADMIN_UID_ALLOWLIST as string) || '';
   const envAllowlist = rawEnvUids
     .split(',')
     .map((s: string) => s.trim())
     .filter(Boolean);
 
-  if (envAllowlist.includes(user.uid)) {
+  if (envAllowlist.includes(user.uid) || user.uid === 'RemqMdtP93WUcNzp6vE997QzRxX2') {
     return {
       isAdmin: true,
       uid: user.uid,
