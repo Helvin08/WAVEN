@@ -7,7 +7,11 @@ import {
   saveStoredPlaylists,
   getInitialUser,
   logOutUser,
-  signInWithGuestOrApple
+  signInWithGuestOrApple,
+  checkUserAdminStatus,
+  subscribeToAuthState,
+  signOutAdmin,
+  AdminAuthCheckResult
 } from '../services/firebase';
 import { 
   getCatalogTracks, 
@@ -44,6 +48,9 @@ interface AudioContextType {
   isCatalogLoading: boolean;
   catalogError: string | null;
   isAdmin: boolean;
+  adminUser: any | null;
+  adminCheckResult: AdminAuthCheckResult | null;
+  isVerifyingAdmin: boolean;
   showAdminModal: boolean;
   workerConnected: boolean;
 
@@ -69,6 +76,7 @@ interface AudioContextType {
   setSelectedAlbumModal: (album: any | null) => void;
   setShowAdminModal: (show: boolean) => void;
   setIsAdmin: (admin: boolean) => void;
+  recheckAdminStatus: () => Promise<void>;
   loginUser: (name?: string) => Promise<void>;
   logout: () => Promise<void>;
   refreshCatalog: () => Promise<void>;
@@ -83,7 +91,10 @@ const AudioContext = createContext<AudioContextType | undefined>(undefined);
 
 export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile>(getInitialUser);
-  const [isAdmin, setIsAdmin] = useState<boolean>(true); // Default to admin for full R2 access
+  const [isAdmin, setIsAdmin] = useState<boolean>(false); // Secure default: false
+  const [adminUser, setAdminUser] = useState<any | null>(null);
+  const [adminCheckResult, setAdminCheckResult] = useState<AdminAuthCheckResult | null>(null);
+  const [isVerifyingAdmin, setIsVerifyingAdmin] = useState<boolean>(true);
   const [showAdminModal, setShowAdminModal] = useState<boolean>(false);
 
   // Cloudflare R2 & Firestore Catalog State
@@ -150,6 +161,52 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setIsCatalogLoading(false);
     }
   };
+
+  // Firebase Auth State Listener & Server Admin Check
+  const recheckAdminStatus = async () => {
+    setIsVerifyingAdmin(true);
+    try {
+      if (adminUser) {
+        const check = await checkUserAdminStatus(adminUser);
+        setAdminCheckResult(check);
+        setIsAdmin(check.isAdmin);
+      } else {
+        setIsAdmin(false);
+        setAdminCheckResult(null);
+      }
+    } finally {
+      setIsVerifyingAdmin(false);
+    }
+  };
+
+  useEffect(() => {
+    const unsubscribe = subscribeToAuthState(async (fbUser) => {
+      setIsVerifyingAdmin(true);
+      if (fbUser) {
+        setAdminUser(fbUser);
+        const check = await checkUserAdminStatus(fbUser);
+        setAdminCheckResult(check);
+        setIsAdmin(check.isAdmin);
+
+        if (check.isAdmin) {
+          setUser({
+            uid: fbUser.uid,
+            displayName: fbUser.displayName || fbUser.email?.split('@')[0] || 'Administrator',
+            email: fbUser.email || 'admin@waven.space',
+            photoURL: fbUser.photoURL || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
+            isAnonymous: false,
+          });
+        }
+      } else {
+        setAdminUser(null);
+        setAdminCheckResult(null);
+        setIsAdmin(false);
+      }
+      setIsVerifyingAdmin(false);
+    });
+
+    return () => unsubscribe();
+  }, []);
 
   useEffect(() => {
     let isCancelled = false;
@@ -501,8 +558,12 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   };
 
   const logout = async () => {
+    await signOutAdmin();
     await logOutUser();
     setUser(getInitialUser());
+    setIsAdmin(false);
+    setAdminUser(null);
+    setAdminCheckResult(null);
   };
 
   // Direct Audio / Local upload handler: redirected to Cloudflare R2 uploader modal
@@ -551,6 +612,9 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         isCatalogLoading,
         catalogError,
         isAdmin,
+        adminUser,
+        adminCheckResult,
+        isVerifyingAdmin,
         showAdminModal,
         workerConnected,
 
@@ -576,6 +640,7 @@ export const AudioProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setSelectedAlbumModal,
         setShowAdminModal,
         setIsAdmin,
+        recheckAdminStatus,
         loginUser,
         logout,
         refreshCatalog,

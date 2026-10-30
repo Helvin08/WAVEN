@@ -4,10 +4,12 @@ import {
   Layers, 
   Radio, 
   Library, 
-  Search,
-  Heart,
-  User as UserIcon,
-  Cloud
+  Search, 
+  Heart, 
+  User as UserIcon, 
+  Cloud,
+  Lock,
+  ShieldCheck
 } from 'lucide-react';
 import { useAudio } from '../../context/AudioContext';
 
@@ -24,7 +26,7 @@ export const GlassNavigation: React.FC<GlassNavigationProps> = ({
   onTabChange,
   onOpenProfile,
 }) => {
-  const { user, isPlaying, setShowAdminModal } = useAudio();
+  const { user, isPlaying, setShowAdminModal, isAdmin } = useAudio();
 
   // Desktop navigation items (Discover, Browse, Radio, Library, Search)
   const desktopNavItems: { id: NavTab; label: string; icon: React.ReactNode }[] = [
@@ -97,8 +99,12 @@ export const GlassNavigation: React.FC<GlassNavigationProps> = ({
             title="Open Cloudflare R2 Music Manager"
             className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-500/15 active:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-[11px] font-semibold transition-all"
           >
-            <Cloud className="w-3 h-3 text-cyan-300" />
-            <span className="hidden xs:inline">R2</span> Admin
+            {isAdmin ? (
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+            ) : (
+              <Lock className="w-3 h-3 text-cyan-300" />
+            )}
+            <span className="hidden xs:inline">R2</span> {isAdmin ? 'Admin' : 'Login'}
           </button>
 
           <button
@@ -195,9 +201,13 @@ export const GlassNavigation: React.FC<GlassNavigationProps> = ({
           title="Open Cloudflare R2 Music Manager"
           className="flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs font-semibold transition-all hover:scale-105 active:scale-95"
         >
-          <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse" />
+          {isAdmin ? (
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+          ) : (
+            <Lock className="w-3.5 h-3.5 text-cyan-300" />
+          )}
           <span className="hidden xl:inline">Cloudflare</span>
-          <span>R2 Admin</span>
+          <span>{isAdmin ? 'R2 Admin' : 'Admin Login'}</span>
         </button>
 
         {/* User Avatar & Profile */}

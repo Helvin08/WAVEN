@@ -2,26 +2,32 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     
-    // Helper function to check if user is signed in
+    // Helper function to check if user is signed in to Firebase Auth
     function isSignedIn() {
       return request.auth != null;
     }
 
-    // Helper function to check if user is an administrator
+    // Helper function to check if user is an authorized administrator:
+    // 1. Server-controlled custom claim (request.auth.token.admin == true)
+    // 2. Trusted administrator UID allowlist
+    // 3. Existence of user's UID in the server-managed /waven_admins/{uid} collection
     function isAdmin() {
       return isSignedIn() && (
         request.auth.token.admin == true ||
-        request.auth.token.email.matches('.*@waven\\.(space|internal|apple|admin)$') ||
+        request.auth.uid in [
+          'RemqMdtP93WUcNzp6vE997QzRxX2' // WAVEN Administrator
+        ] ||
         exists(/databases/$(database)/documents/waven_admins/$(request.auth.uid))
       );
     }
 
-    // Catalog tracks stored in Cloudflare R2
+    // Catalog tracks stored in Cloudflare R2 bucket "waven"
     match /waven_tracks/{trackId} {
-      // Any listener can read published tracks
-      allow read: if resource.data.publicationStatus == 'published' || isAdmin();
+      // Public users can read published tracks only.
+      // Administrators can read all tracks including unpublished drafts.
+      allow read: if (resource != null && resource.data.publicationStatus == 'published') || isAdmin();
       
-      // Only authorized administrators can upload, publish, modify, and delete catalog tracks
+      // Only authorized administrators can create, edit, publish, and delete catalog tracks.
       allow create, update, delete: if isAdmin();
     }
 
@@ -34,10 +40,12 @@ service cloud.firestore {
       allow read, write: if isSignedIn() && request.auth.uid == userId;
     }
 
-    // Admin whitelist collection
+    // Administrator allowlist collection
+    // Read: authenticated user can verify their own UID registration
+    // Write: completely blocked to clients (managed via Firebase Console or Admin SDK)
     match /waven_admins/{adminId} {
-      allow read: if isSignedIn();
-      allow write: if false; // Configured via Firebase Admin SDK / Console
+      allow read: if isSignedIn() && request.auth.uid == adminId;
+      allow write: if false;
     }
   }
 }

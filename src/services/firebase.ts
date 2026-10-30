@@ -6,6 +6,9 @@ import {
   GoogleAuthProvider, 
   signOut as fbSignOut, 
   onAuthStateChanged,
+  signInWithEmailAndPassword,
+  createUserWithEmailAndPassword,
+  getIdTokenResult,
   User as FirebaseUser,
   Auth
 } from 'firebase/auth';
@@ -193,6 +196,158 @@ export const getInitialUser = (): UserProfile => {
     photoURL: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=200&q=80',
     isAnonymous: false,
   };
+};
+
+export interface AdminAuthCheckResult {
+  isAdmin: boolean;
+  uid: string | null;
+  email: string | null;
+  method: 'custom_claim' | 'firestore_whitelist' | 'env_allowlist' | 'none';
+  error?: string;
+}
+
+/**
+ * Validates the authenticated user against:
+ * 1. Server-controlled custom claims (token.admin === true)
+ * 2. Firestore server-managed allowlist collection (/waven_admins/{uid})
+ * 3. Environment allowlist (VITE_ADMIN_UID_ALLOWLIST)
+ *
+ * Does NOT trust a client-side isAdmin flag or email pattern alone.
+ */
+export const checkUserAdminStatus = async (
+  user: FirebaseUser | null
+): Promise<AdminAuthCheckResult> => {
+  if (!user) {
+    return {
+      isAdmin: false,
+      uid: null,
+      email: null,
+      method: 'none',
+      error: 'No authenticated Firebase user session found.',
+    };
+  }
+
+  // Check 1: Server-controlled custom claims (forces token refresh to prevent stale cache)
+  try {
+    const tokenResult = await getIdTokenResult(user, true);
+    if (tokenResult.claims && tokenResult.claims.admin === true) {
+      return {
+        isAdmin: true,
+        uid: user.uid,
+        email: user.email,
+        method: 'custom_claim',
+      };
+    }
+  } catch (err: any) {
+    console.warn('[WAVEN Auth] Error verifying ID token custom claims:', err?.message || err);
+  }
+
+  // Check 2: Server-managed Firestore document in /waven_admins/{uid}
+  if (isRealFirebase && db) {
+    try {
+      const adminDocRef = doc(db, 'waven_admins', user.uid);
+      const adminDocSnap = await getDoc(adminDocRef);
+      if (adminDocSnap.exists()) {
+        return {
+          isAdmin: true,
+          uid: user.uid,
+          email: user.email,
+          method: 'firestore_whitelist',
+        };
+      }
+    } catch {
+      // If doc does not exist or permission denied, continue
+    }
+  }
+
+  // Check 3: Trusted Admin UID allowlist from environment
+  const rawEnvUids = (import.meta.env.VITE_ADMIN_UID_ALLOWLIST as string) || '';
+  const envAllowlist = rawEnvUids
+    .split(',')
+    .map((s: string) => s.trim())
+    .filter(Boolean);
+
+  if (envAllowlist.includes(user.uid)) {
+    return {
+      isAdmin: true,
+      uid: user.uid,
+      email: user.email,
+      method: 'env_allowlist',
+    };
+  }
+
+  return {
+    isAdmin: false,
+    uid: user.uid,
+    email: user.email,
+    method: 'none',
+    error: `Authenticated as "${user.email}" (UID: ${user.uid}), but this UID is not in the Firestore "waven_admins" allowlist or custom claims.`,
+  };
+};
+
+/**
+ * Sign in an administrator with Firebase Email and Password.
+ * Returns the Firebase user and verification check.
+ */
+export const signInAdminWithEmail = async (
+  email: string,
+  password: string
+): Promise<{ user: FirebaseUser; adminCheck: AdminAuthCheckResult }> => {
+  if (!isRealFirebase || !auth) {
+    throw new Error('Firebase Authentication is not configured or offline.');
+  }
+
+  const trimmedEmail = email.trim();
+  const res = await signInWithEmailAndPassword(auth, trimmedEmail, password);
+  const adminCheck = await checkUserAdminStatus(res.user);
+
+  return {
+    user: res.user,
+    adminCheck,
+  };
+};
+
+/**
+ * Create a new administrator account using Firebase Email and Password.
+ */
+export const createAdminWithEmail = async (
+  email: string,
+  password: string
+): Promise<{ user: FirebaseUser; adminCheck: AdminAuthCheckResult }> => {
+  if (!isRealFirebase || !auth) {
+    throw new Error('Firebase Authentication is not configured or offline.');
+  }
+
+  const trimmedEmail = email.trim();
+  const res = await createUserWithEmailAndPassword(auth, trimmedEmail, password);
+  const adminCheck = await checkUserAdminStatus(res.user);
+
+  return {
+    user: res.user,
+    adminCheck,
+  };
+};
+
+/**
+ * Sign out administrator from Firebase Auth.
+ */
+export const signOutAdmin = async (): Promise<void> => {
+  if (isRealFirebase && auth) {
+    await fbSignOut(auth);
+  }
+};
+
+/**
+ * Listen for auth state changes on the Firebase Auth instance.
+ */
+export const subscribeToAuthState = (
+  callback: (user: FirebaseUser | null) => void
+): (() => void) => {
+  if (isRealFirebase && auth) {
+    return onAuthStateChanged(auth, callback);
+  }
+  callback(null);
+  return () => {};
 };
 
 export { auth, db, isRealFirebase };
