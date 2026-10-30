@@ -5,13 +5,13 @@ import {
   Radio, 
   Library, 
   Search, 
-  Heart, 
   User as UserIcon, 
-  Cloud,
   Lock,
-  ShieldCheck
+  Sun,
+  Moon
 } from 'lucide-react';
 import { useAudio } from '../../context/AudioContext';
+import { useTheme } from '../../context/ThemeContext';
 
 export type NavTab = 'discover' | 'browse' | 'radio' | 'library' | 'search' | 'favorites';
 
@@ -27,38 +27,25 @@ export const GlassNavigation: React.FC<GlassNavigationProps> = ({
   onOpenProfile,
 }) => {
   const { user, isPlaying, setShowAdminModal, isAdmin } = useAudio();
+  const { theme, resolvedTheme, toggleTheme } = useTheme();
 
-  // Desktop navigation items (Discover, Browse, Radio, Library, Search)
-  const desktopNavItems: { id: NavTab; label: string; icon: React.ReactNode }[] = [
-    { id: 'discover', label: 'Discover', icon: <Compass className="w-4 h-4" /> },
-    { id: 'browse', label: 'Browse', icon: <Layers className="w-4 h-4" /> },
-    { id: 'radio', label: 'Radio', icon: <Radio className="w-4 h-4" /> },
-    { id: 'library', label: 'Library', icon: <Library className="w-4 h-4" /> },
-    { id: 'search', label: 'Search', icon: <Search className="w-4 h-4" /> },
-  ];
-
-  // Mobile bottom navigation items (Home, Search, Library, Favorites, Profile)
-  const mobileNavItems: { 
-    id: NavTab | 'profile'; 
-    label: string; 
-    icon: React.ReactNode;
-    isProfile?: boolean;
-  }[] = [
-    { id: 'discover', label: 'Home', icon: <Compass className="w-5 h-5" /> },
-    { id: 'search', label: 'Search', icon: <Search className="w-5 h-5" /> },
-    { id: 'library', label: 'Library', icon: <Library className="w-5 h-5" /> },
-    { id: 'favorites', label: 'Favorites', icon: <Heart className="w-5 h-5" /> },
-    { id: 'profile', label: 'Profile', icon: <UserIcon className="w-5 h-5" />, isProfile: true },
+  // Navigation Items
+  const navItems: { id: NavTab; label: string; icon: React.ReactNode }[] = [
+    { id: 'discover', label: 'Listen Now', icon: <Compass className="w-[18px] h-[18px]" /> },
+    { id: 'browse', label: 'Browse', icon: <Layers className="w-[18px] h-[18px]" /> },
+    { id: 'radio', label: 'Radio', icon: <Radio className="w-[18px] h-[18px]" /> },
+    { id: 'library', label: 'Library', icon: <Library className="w-[18px] h-[18px]" /> },
+    { id: 'search', label: 'Search', icon: <Search className="w-[18px] h-[18px]" /> },
   ];
 
   return (
     <>
       {/* =========================================================================
-          1. Mobile Top Brand Header (screens < md)
-          Gives quick access to brand, R2 Admin modal, and user status
+          1. Mobile Compact Header (< md)
+          Apple Music style top bar with WAVEN logo, Search shortcut, Theme & Profile
           ========================================================================= */}
       <header 
-        className="fixed top-0 left-0 right-0 z-40 md:hidden flex items-center justify-between px-3.5 pt-[max(env(safe-area-inset-top,0px),10px)] pb-2.5 bg-[#08090C]/85 backdrop-blur-2xl border-b border-white/[0.08] shadow-[0_4px_20px_rgba(0,0,0,0.5)] transition-all"
+        className="fixed top-0 left-0 right-0 z-40 md:hidden flex items-center justify-between px-4 pt-[max(env(safe-area-inset-top,0px),8px)] pb-2.5 bg-black/85 dark:bg-black/90 light:bg-white/90 backdrop-blur-xl border-b border-black/5 dark:border-white/5 select-none transition-colors"
         style={{ WebkitBackdropFilter: 'blur(20px)' }}
       >
         {/* WAVEN Minimalist Logo */}
@@ -67,105 +54,122 @@ export const GlassNavigation: React.FC<GlassNavigationProps> = ({
             onTabChange('discover');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          className="flex items-center gap-2 select-none group focus:outline-none"
+          className="flex items-center gap-2 focus:outline-none"
           aria-label="WAVEN Home"
         >
-          <div className="relative w-7 h-7 rounded-full bg-white/[0.08] border border-white/20 flex items-center justify-center shadow-inner">
+          <div className="w-6 h-6 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center">
             <svg 
               viewBox="0 0 24 24" 
-              className="w-3.5 h-3.5 text-white group-hover:scale-110 transition-transform duration-200" 
+              className="w-3.5 h-3.5 text-[var(--color-text-primary)]" 
               fill="none" 
               stroke="currentColor" 
-              strokeWidth="2.2" 
+              strokeWidth="2.5" 
               strokeLinecap="round" 
               strokeLinejoin="round"
             >
               <path d="M2 12h2l3-6 4 12 4-8 3 4h4" />
             </svg>
-            {isPlaying && (
-              <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-cyan-400 animate-ping opacity-75" />
-            )}
           </div>
-          <span className="font-bold text-sm tracking-widest text-[#F5F5F7] uppercase font-['Outfit']">
+          <span className="font-semibold text-sm tracking-wider text-[var(--color-text-primary)]">
             WAVEN
           </span>
         </button>
 
-        {/* Top Right Mobile Controls: R2 Admin + Profile Avatar */}
+        {/* Top Right Mobile Controls */}
         <div className="flex items-center gap-2">
+          {/* Quick Search Shortcut */}
+          <button
+            onClick={() => onTabChange('search')}
+            aria-label="Search"
+            className={`p-1.5 rounded-full transition-colors ${
+              activeTab === 'search'
+                ? 'text-[var(--color-accent)]'
+                : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+            }`}
+          >
+            <Search className="w-4 h-4" />
+          </button>
+
+          {/* Theme Toggle */}
+          <button
+            onClick={toggleTheme}
+            aria-label={`Switch to ${resolvedTheme === 'dark' ? 'Light' : 'Dark'} mode`}
+            className="p-1.5 rounded-full text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-colors"
+          >
+            {resolvedTheme === 'dark' ? (
+              <Sun className="w-4 h-4 text-neutral-400" />
+            ) : (
+              <Moon className="w-4 h-4 text-neutral-600" />
+            )}
+          </button>
+
+          {/* Admin / Login */}
           <button
             onClick={() => setShowAdminModal(true)}
             aria-label="Cloudflare R2 Music Manager"
-            title="Open Cloudflare R2 Music Manager"
-            className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-cyan-500/15 active:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-[11px] font-semibold transition-all"
+            className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border transition-colors ${
+              isAdmin
+                ? 'border-[var(--color-accent)] text-[var(--color-accent)] bg-[var(--color-accent)]/10'
+                : 'border-black/10 dark:border-white/10 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+            }`}
           >
-            {isAdmin ? (
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-            ) : (
-              <Lock className="w-3 h-3 text-cyan-300" />
-            )}
-            <span className="hidden xs:inline">R2</span> {isAdmin ? 'Admin' : 'Login'}
+            <Lock className="w-3 h-3" />
+            <span>{isAdmin ? 'Admin' : 'Upload'}</span>
           </button>
 
+          {/* Profile Avatar */}
           <button
             onClick={onOpenProfile}
             aria-label="User Profile"
-            className="p-0.5 rounded-full ring-1 ring-white/25 active:scale-95 transition-transform"
+            className="rounded-full ring-1 ring-black/10 dark:ring-white/10 overflow-hidden active:scale-95 transition-transform"
           >
             <img
               src={user.photoURL}
               alt={user.displayName}
-              className="w-7 h-7 rounded-full object-cover"
+              className="w-6 h-6 rounded-full object-cover"
             />
           </button>
         </div>
       </header>
 
-
       {/* =========================================================================
-          2. Desktop & Tablet Floating Pill Navigation (screens >= md)
-          Fluidly adapts between 768px tablet and desktop
+          2. Desktop & Tablet Clean Header (>= md)
+          Apple Music style clean top navigation bar
           ========================================================================= */}
       <header 
-        className="fixed top-4 md:top-6 left-1/2 -translate-x-1/2 z-50 hidden md:flex items-center gap-1.5 lg:gap-2 px-2.5 lg:px-3 py-1.5 lg:py-2 rounded-full bg-[#121318]/75 backdrop-blur-2xl border border-white/15 shadow-[0_16px_40px_rgba(0,0,0,0.5),inset_0_1px_1px_rgba(255,255,255,0.25)] transition-all max-w-[96vw]"
-        style={{ WebkitBackdropFilter: 'blur(28px)' }}
+        className="fixed top-0 left-0 right-0 z-40 hidden md:flex items-center justify-between px-6 lg:px-10 h-14 bg-black/85 dark:bg-black/90 light:bg-white/90 backdrop-blur-xl border-b border-black/5 dark:border-white/5 select-none transition-colors"
+        style={{ WebkitBackdropFilter: 'blur(20px)' }}
       >
-        {/* WAVEN Minimalist Wave Logo */}
+        {/* Left: Brand */}
         <button 
           onClick={() => {
             onTabChange('discover');
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
-          className="flex items-center gap-2 px-2.5 lg:px-3 py-1 cursor-pointer group select-none focus:outline-none"
+          className="flex items-center gap-2 focus:outline-none"
           aria-label="WAVEN Home"
         >
-          <div className="relative w-7 h-7 rounded-full bg-white/[0.08] border border-white/20 flex items-center justify-center">
+          <div className="w-7 h-7 rounded-full bg-black/5 dark:bg-white/10 flex items-center justify-center">
             <svg 
               viewBox="0 0 24 24" 
-              className="w-4 h-4 text-white group-hover:scale-110 transition-transform duration-300" 
+              className="w-4 h-4 text-[var(--color-text-primary)]" 
               fill="none" 
               stroke="currentColor" 
-              strokeWidth="2.2" 
+              strokeWidth="2.5" 
               strokeLinecap="round" 
               strokeLinejoin="round"
             >
               <path d="M2 12h2l3-6 4 12 4-8 3 4h4" />
             </svg>
-            {isPlaying && (
-              <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-white animate-pulse" />
-            )}
           </div>
-          <span className="font-semibold text-sm tracking-widest text-[#F5F5F7] uppercase font-['Outfit'] hidden sm:inline">
+          <span className="font-semibold text-sm tracking-widest text-[var(--color-text-primary)]">
             WAVEN
           </span>
         </button>
 
-        {/* Divider */}
-        <div className="w-[1px] h-4 lg:h-5 bg-white/15 mx-0.5 lg:mx-1" />
-
-        {/* Navigation Items */}
-        <nav className="flex items-center gap-0.5 lg:gap-1" aria-label="Main Navigation">
-          {desktopNavItems.map((item) => {
+        {/* Center: Apple Segmented Navigation */}
+        <nav className="flex items-center gap-1 bg-black/5 dark:bg-white/5 p-1 rounded-full border border-black/5 dark:border-white/5" aria-label="Main Navigation">
+          {navItems.map((item) => {
             const isActive = activeTab === item.id;
             return (
               <button
@@ -174,17 +178,13 @@ export const GlassNavigation: React.FC<GlassNavigationProps> = ({
                   onTabChange(item.id);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
-                className={`relative flex items-center gap-1.5 lg:gap-2 px-3 lg:px-4 py-1.5 lg:py-2 rounded-full text-xs font-medium transition-all duration-200 select-none ${
+                className={`flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-medium transition-all duration-150 select-none ${
                   isActive
-                    ? 'text-[#F5F5F7] shadow-[inset_0_1px_1px_rgba(255,255,255,0.35)]'
-                    : 'text-[#989AA3] hover:text-[#F5F5F7] hover:bg-white/[0.06]'
+                    ? 'bg-white text-black dark:bg-[#2C2C2E] dark:text-white shadow-sm'
+                    : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
                 }`}
                 aria-current={isActive ? 'page' : undefined}
               >
-                {/* Active Pill Background */}
-                {isActive && (
-                  <span className="absolute inset-0 rounded-full bg-white/[0.14] border border-white/20 -z-10" />
-                )}
                 <span>{item.icon}</span>
                 <span>{item.label}</span>
               </button>
@@ -192,111 +192,76 @@ export const GlassNavigation: React.FC<GlassNavigationProps> = ({
           })}
         </nav>
 
-        {/* Divider */}
-        <div className="w-[1px] h-4 lg:h-5 bg-white/15 mx-0.5 lg:mx-1" />
+        {/* Right: Theme Toggle, Admin Button, Profile */}
+        <div className="flex items-center gap-3">
+          <button
+            onClick={toggleTheme}
+            aria-label={`Switch to ${resolvedTheme === 'dark' ? 'Light' : 'Dark'} Mode`}
+            className="p-1.5 rounded-full text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-colors"
+          >
+            {resolvedTheme === 'dark' ? (
+              <Sun className="w-4 h-4 text-neutral-400" />
+            ) : (
+              <Moon className="w-4 h-4 text-neutral-600" />
+            )}
+          </button>
 
-        {/* Admin R2 Manager Shortcut */}
-        <button
-          onClick={() => setShowAdminModal(true)}
-          title="Open Cloudflare R2 Music Manager"
-          className="flex items-center gap-1.5 px-2.5 lg:px-3 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-500/30 text-cyan-300 text-xs font-semibold transition-all hover:scale-105 active:scale-95"
-        >
-          {isAdmin ? (
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-          ) : (
-            <Lock className="w-3.5 h-3.5 text-cyan-300" />
-          )}
-          <span className="hidden xl:inline">Cloudflare</span>
-          <span>{isAdmin ? 'R2 Admin' : 'Admin Login'}</span>
-        </button>
+          <button
+            onClick={() => setShowAdminModal(true)}
+            aria-label="Cloudflare R2 Music Manager"
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+              isAdmin
+                ? 'border-[var(--color-accent)] text-[var(--color-accent)] bg-[var(--color-accent)]/10'
+                : 'border-black/10 dark:border-white/10 text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+            }`}
+          >
+            <Lock className="w-3 h-3" />
+            <span>{isAdmin ? 'Admin' : 'Upload'}</span>
+          </button>
 
-        {/* User Avatar & Profile */}
-        <button
-          onClick={onOpenProfile}
-          className="flex items-center gap-2 pl-1 lg:pl-1.5 pr-2 lg:pr-2.5 py-1 rounded-full hover:bg-white/[0.08] transition-colors border border-transparent hover:border-white/10 focus:outline-none"
-          title={`Profile: ${user.displayName}`}
-        >
-          <img
-            src={user.photoURL}
-            alt={user.displayName}
-            className="w-6 h-6 lg:w-7 lg:h-7 rounded-full object-cover ring-1 ring-white/30"
-          />
-          <span className="text-xs text-[#989AA3] max-w-[80px] lg:max-w-[100px] truncate hidden xl:inline">
-            {user.displayName.split(' ')[0]}
-          </span>
-        </button>
+          <button
+            onClick={onOpenProfile}
+            className="flex items-center gap-2 pl-1 pr-2 py-0.5 rounded-full hover:bg-black/5 dark:hover:bg-white/5 transition-colors focus:outline-none"
+            title={`Profile: ${user.displayName}`}
+          >
+            <img
+              src={user.photoURL}
+              alt={user.displayName}
+              className="w-6 h-6 rounded-full object-cover ring-1 ring-black/10 dark:ring-white/10"
+            />
+            <span className="text-xs text-[var(--color-text-secondary)] max-w-[90px] truncate hidden lg:inline">
+              {user.displayName.split(' ')[0]}
+            </span>
+          </button>
+        </div>
       </header>
 
-
       {/* =========================================================================
-          3. Mobile Floating Bottom Navigation Bar (screens < md)
-          Premium Apple Liquid Glass surface with Home, Search, Library, Favorites, Profile
-          Safe-area insets, touch-friendly min-h 48px, active glow indicator
+          3. Mobile Floating Bottom Navigation Bar (< md)
+          Apple Music style minimal tab bar with subtle glass
           ========================================================================= */}
       <nav 
-        className="fixed bottom-0 left-0 right-0 z-50 md:hidden flex items-center justify-around px-1.5 pt-1.5 pb-[max(env(safe-area-inset-bottom,0px),8px)] bg-[#0c0e14]/90 backdrop-blur-2xl border-t border-white/[0.12] shadow-[0_-12px_40px_rgba(0,0,0,0.7),inset_0_1px_1px_rgba(255,255,255,0.15)] select-none"
-        style={{ WebkitBackdropFilter: 'blur(24px)' }}
+        className="fixed bottom-0 left-0 right-0 z-40 md:hidden flex items-center justify-around px-2 pt-1.5 pb-[max(env(safe-area-inset-bottom,0px),6px)] bg-black/85 dark:bg-black/90 light:bg-white/90 backdrop-blur-xl border-t border-black/5 dark:border-white/5 select-none transition-colors"
+        style={{ WebkitBackdropFilter: 'blur(20px)' }}
         aria-label="Mobile Navigation"
       >
-        {mobileNavItems.map((item) => {
-          if (item.isProfile) {
-            return (
-              <button
-                key="profile"
-                onClick={onOpenProfile}
-                className="flex-1 flex flex-col items-center justify-center min-h-[48px] py-1 px-1 rounded-2xl text-[#989AA3] active:scale-95 transition-all group focus:outline-none"
-                aria-label="Open User Profile"
-              >
-                <div className="relative p-1 rounded-full transition-transform group-active:scale-90">
-                  <img
-                    src={user.photoURL}
-                    alt="Profile"
-                    className="w-5 h-5 rounded-full object-cover ring-1 ring-white/30"
-                  />
-                </div>
-                <span className="text-[10px] font-medium tracking-tight text-[#989AA3] mt-0.5 truncate max-w-[56px]">
-                  Profile
-                </span>
-              </button>
-            );
-          }
-
-          const isActive = 
-            item.id === 'favorites' 
-              ? activeTab === 'favorites' 
-              : activeTab === item.id;
-
+        {navItems.map((item) => {
+          const isActive = activeTab === item.id;
           return (
             <button
               key={item.id}
               onClick={() => {
-                onTabChange(item.id as NavTab);
+                onTabChange(item.id);
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className={`flex-1 flex flex-col items-center justify-center min-h-[48px] py-1 px-1 rounded-2xl transition-all duration-200 active:scale-95 group focus:outline-none ${
-                isActive ? 'text-white' : 'text-[#989AA3] hover:text-[#d0d2dc]'
+              className={`flex-1 flex flex-col items-center justify-center min-h-[44px] py-1 transition-colors select-none ${
+                isActive 
+                  ? 'text-[var(--color-accent)]' 
+                  : 'text-[var(--color-text-secondary)]'
               }`}
-              aria-label={item.label}
-              aria-current={isActive ? 'page' : undefined}
             >
-              {/* Icon Container with Liquid Glass Active Pill */}
-              <div 
-                className={`relative px-3 py-1 rounded-full transition-all duration-200 ${
-                  isActive 
-                    ? 'bg-white/[0.16] border border-white/25 shadow-[inset_0_1px_1px_rgba(255,255,255,0.35),0_2px_8px_rgba(255,255,255,0.1)] text-white scale-105' 
-                    : 'text-[#989AA3] group-hover:text-white'
-                }`}
-              >
-                {item.icon}
-                {isActive && (
-                  <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-white shadow-sm" />
-                )}
-              </div>
-
-              {/* Label */}
-              <span className={`text-[10px] tracking-tight mt-0.5 transition-colors ${
-                isActive ? 'font-semibold text-white' : 'font-medium text-[#989AA3]'
-              }`}>
+              <span>{item.icon}</span>
+              <span className={`text-[10px] mt-1 ${isActive ? 'font-medium' : 'font-normal'}`}>
                 {item.label}
               </span>
             </button>

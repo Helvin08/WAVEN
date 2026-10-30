@@ -1,8 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { X, Play, Shuffle, Heart, Cloud } from 'lucide-react';
+import { X, Play, Shuffle, Heart } from 'lucide-react';
 import { Album, Track } from '../../types/music';
 import { useAudio } from '../../context/AudioContext';
-import { AlbumArtwork } from '../glass/AlbumArtwork';
 
 interface AlbumDetailModalProps {
   album: Album | null;
@@ -43,81 +42,63 @@ export const AlbumDetailModal: React.FC<AlbumDetailModalProps> = ({ album, onClo
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2.5 xs:p-3 sm:p-6 bg-black/80 backdrop-blur-xl animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-150">
       <div 
-        className="relative w-full max-w-3xl max-h-[92vh] overflow-y-auto rounded-[28px] sm:rounded-[36px] bg-[#10121a]/95 border border-white/20 shadow-[0_32px_80px_rgba(0,0,0,0.8),inset_0_1px_1.5px_rgba(255,255,255,0.3)] backdrop-blur-3xl p-4 xs:p-5 sm:p-8 text-[#F5F5F7]"
+        className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-[var(--color-surface)] border border-[var(--color-border)] shadow-2xl p-5 sm:p-7 text-[var(--color-text-primary)]"
       >
-        {/* Top ambient color reflection */}
-        <div
-          className="absolute -top-24 -right-24 w-72 h-72 rounded-full pointer-events-none opacity-25 filter blur-3xl"
-          style={{ backgroundColor: album.accentColor || '#8ca9ff' }}
-        />
-
         {/* Close Button */}
         <button
           onClick={onClose}
           aria-label="Close album details"
-          className="absolute top-4 right-4 sm:top-5 sm:right-5 p-2 rounded-full bg-white/10 hover:bg-white/20 text-[#989AA3] hover:text-[#F5F5F7] transition-colors z-20 active:scale-90"
+          className="absolute top-4 right-4 p-1.5 rounded-full text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] bg-black/5 dark:bg-white/10 transition-colors z-20"
         >
-          <X className="w-5 h-5" />
+          <X className="w-4 h-4" />
         </button>
 
-        {/* Album Header Info */}
-        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-4 sm:gap-8 pb-6 sm:pb-8 border-b border-white/10">
-          <div className="flex-shrink-0 mt-2 sm:mt-0">
-            <AlbumArtwork
+        {/* Album Header */}
+        <div className="flex flex-col sm:flex-row items-center sm:items-start gap-5 pb-6 border-b border-black/5 dark:border-white/5">
+          <div className="w-36 sm:w-44 aspect-square rounded-xl overflow-hidden bg-neutral-900 border border-black/5 dark:border-white/10 shadow-sm flex-shrink-0">
+            <img
               src={album.artwork}
               alt={album.title}
-              size="lg"
-              className="w-36 xs:w-44 sm:w-56 aspect-square rounded-2xl shadow-2xl"
-              spatialAudio={album.spatialAudio}
+              className="w-full h-full object-cover"
             />
           </div>
 
-          <div className="space-y-2.5 sm:space-y-3 text-center sm:text-left flex-1 min-w-0">
-            <div className="flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 flex-wrap">
-              {album.source === 'r2' && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[9px] sm:text-[10px] font-mono font-semibold">
-                  <Cloud className="w-3 h-3" />
-                  R2 Master Album
-                </span>
-              )}
-              <span className="text-[10px] uppercase tracking-wider text-[#989AA3] font-mono">
-                {album.genre}
-              </span>
-              <span className="text-white/20">•</span>
-              <span className="text-xs text-[#989AA3] font-mono">
-                {album.releaseYear}
-              </span>
+          <div className="space-y-2 text-center sm:text-left flex-1 min-w-0">
+            <div className="text-xs text-[var(--color-text-secondary)]">
+              {album.genre} {album.releaseYear ? `• ${album.releaseYear}` : ''}
             </div>
 
-            <h2 className="text-xl sm:text-3xl font-bold tracking-tight text-[#F5F5F7] font-['Outfit'] truncate">
+            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-[var(--color-text-primary)] truncate">
               {album.title}
             </h2>
 
-            <p className="text-xs sm:text-sm font-medium text-white/90">
-              By {album.artist}
+            <p className="text-sm font-medium text-[var(--color-accent)]">
+              {album.artist}
             </p>
 
-            <p className="text-xs text-[#989AA3] leading-relaxed max-w-lg line-clamp-3 sm:line-clamp-none">
-              {album.description}
-            </p>
+            {album.description && (
+              <p className="text-xs text-[var(--color-text-secondary)] leading-relaxed line-clamp-2">
+                {album.description}
+              </p>
+            )}
 
-            {/* Actions: Play All & Shuffle */}
-            <div className="flex items-center justify-center sm:justify-start gap-2.5 sm:gap-3 pt-2 sm:pt-3 flex-wrap">
+            {/* Play & Shuffle Buttons */}
+            <div className="flex items-center justify-center sm:justify-start gap-2.5 pt-2">
               <button
                 onClick={handlePlayAll}
                 disabled={tracks.length === 0}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-full bg-white text-[#08090C] text-xs font-semibold hover:bg-[#F5F5F7] active:scale-95 transition-all shadow-md disabled:opacity-50"
+                className="flex items-center gap-1.5 px-4 py-2 rounded-full bg-[var(--color-text-primary)] text-[var(--color-bg)] text-xs font-semibold hover:opacity-90 active:scale-95 transition-all disabled:opacity-50"
               >
                 <Play className="w-3.5 h-3.5 fill-current ml-0.5" />
-                <span>Play All</span>
+                <span>Play</span>
               </button>
 
               <button
                 onClick={handleShuffleAll}
                 disabled={tracks.length === 0}
-                className="flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/10 hover:bg-white/15 text-white text-xs font-semibold active:scale-95 transition-all disabled:opacity-50"
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-black/5 dark:bg-white/10 hover:bg-black/10 dark:hover:bg-white/15 text-[var(--color-text-primary)] text-xs font-semibold active:scale-95 transition-all disabled:opacity-50"
               >
                 <Shuffle className="w-3.5 h-3.5" />
                 <span>Shuffle</span>
@@ -127,68 +108,52 @@ export const AlbumDetailModal: React.FC<AlbumDetailModalProps> = ({ album, onClo
         </div>
 
         {/* Track List */}
-        <div className="pt-6">
-          <div className="flex items-center justify-between pb-3 text-[11px] font-mono uppercase tracking-wider text-[#989AA3] border-b border-white/5 px-2">
-            <span># Title</span>
-            <div className="flex items-center gap-6">
-              <span>Duration</span>
-            </div>
-          </div>
+        <div className="pt-4 divide-y divide-black/5 dark:divide-white/5">
+          {tracks.map((track, idx) => {
+            const isCurrent = currentTrack?.id === track.id;
+            const favorite = isFavorite(track.id);
 
-          <div className="divide-y divide-white/5">
-            {tracks.map((track, idx) => {
-              const isCurrent = currentTrack?.id === track.id;
-
-              return (
-                <div
-                  key={track.id}
-                  onClick={() => playTrack(track, tracks)}
-                  className={`group flex items-center justify-between py-3 px-2 rounded-xl cursor-pointer transition-all ${
-                    isCurrent
-                      ? 'bg-white/15 text-white'
-                      : 'hover:bg-white/5 text-[#F5F5F7]'
-                  }`}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <span className="w-5 text-center text-xs font-mono text-[#989AA3] group-hover:hidden">
-                      {idx + 1}
-                    </span>
-                    <Play className="w-5 h-4 hidden group-hover:block fill-current text-white" />
-
-                    <div className="min-w-0">
-                      <p className={`text-xs sm:text-sm font-medium truncate ${isCurrent ? 'text-cyan-300 font-semibold' : ''}`}>
-                        {track.title}
-                      </p>
-                      <p className="text-[11px] text-[#989AA3] truncate">
-                        {track.artist}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-3 flex-shrink-0">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        toggleFavorite(track.id);
-                      }}
-                      className="p-1 rounded-full text-[#989AA3] hover:text-[#ff5c8a] transition-colors"
-                    >
-                      <Heart
-                        className={`w-3.5 h-3.5 ${
-                          isFavorite(track.id)
-                            ? 'fill-[#ff5c8a] text-[#ff5c8a]'
-                            : ''
-                        }`}
-                      />
-                    </button>
-                    <span className="text-xs font-mono text-[#989AA3]">
-                      {formatDuration(track.duration)}
-                    </span>
+            return (
+              <div
+                key={track.id}
+                onClick={() => playTrack(track, tracks)}
+                className={`flex items-center justify-between py-2.5 px-2 rounded-lg transition-colors cursor-pointer select-none ${
+                  isCurrent ? 'bg-black/5 dark:bg-white/5' : 'hover:bg-black/5 dark:hover:bg-white/5'
+                }`}
+              >
+                <div className="flex items-center gap-3 min-w-0 pr-3 flex-1">
+                  <span className="w-5 text-center text-xs text-[var(--color-text-secondary)]">
+                    {idx + 1}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h4 className={`text-xs sm:text-sm font-medium truncate ${
+                      isCurrent ? 'text-[var(--color-accent)] font-semibold' : 'text-[var(--color-text-primary)]'
+                    }`}>
+                      {track.title}
+                    </h4>
+                    <p className="text-[11px] text-[var(--color-text-secondary)] truncate">
+                      {track.artist}
+                    </p>
                   </div>
                 </div>
-              );
-            })}
-          </div>
+
+                <div className="flex items-center gap-2 flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    onClick={() => toggleFavorite(track.id)}
+                    aria-label={favorite ? 'Remove Favorite' : 'Favorite'}
+                    className={`p-1 rounded-full transition-colors ${
+                      favorite ? 'text-[#ff3b30]' : 'text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
+                    }`}
+                  >
+                    <Heart className={`w-3.5 h-3.5 ${favorite ? 'fill-current' : ''}`} />
+                  </button>
+                  <span className="text-xs font-mono text-[var(--color-text-secondary)] w-10 text-right">
+                    {formatDuration(track.duration)}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
     </div>

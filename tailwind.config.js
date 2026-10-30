@@ -1,5 +1,6 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: [
     "./index.html",
     "./src/**/*.{js,ts,jsx,tsx}",
@@ -7,17 +8,40 @@ export default {
   theme: {
     extend: {
       colors: {
-        waven: {
-          bg: '#08090C',
-          surface: 'rgba(255, 255, 255, 0.055)',
-          elevated: 'rgba(255, 255, 255, 0.10)',
-          border: 'rgba(255, 255, 255, 0.14)',
-          text: '#F5F5F7',
-          secondary: '#989AA3',
-          accent: '#A9C7FF',
-          accent2: '#C7B6FF',
-          glow: 'rgba(169, 199, 255, 0.18)',
-        }
+        apple: {
+          blue: '#0071E3',
+          'blue-dark': '#0A84FF',
+          bg: {
+            dark: '#000000',
+            light: '#FFFFFF',
+          },
+          surface: {
+            dark: '#121214',
+            light: '#F5F5F7',
+          },
+          elevated: {
+            dark: '#1C1C1E',
+            light: '#FFFFFF',
+          },
+          border: {
+            dark: 'rgba(255, 255, 255, 0.08)',
+            light: 'rgba(0, 0, 0, 0.08)',
+          },
+          text: {
+            primary: {
+              dark: '#FFFFFF',
+              light: '#1D1D1F',
+            },
+            secondary: {
+              dark: '#86868B',
+              light: '#6E6E73',
+            },
+            tertiary: {
+              dark: '#636366',
+              light: '#86868B',
+            },
+          },
+        },
       },
       fontFamily: {
         sans: [
@@ -25,45 +49,20 @@ export default {
           'BlinkMacSystemFont',
           '"SF Pro Display"',
           '"SF Pro Text"',
-          'Inter',
+          '"Helvetica Neue"',
+          'Helvetica',
+          'Arial',
           'sans-serif'
         ]
       },
       boxShadow: {
-        'glass-sm': '0 4px 24px -1px rgba(0, 0, 0, 0.35), inset 0 1px 1px 0 rgba(255, 255, 255, 0.18)',
-        'glass-md': '0 8px 32px 0 rgba(0, 0, 0, 0.45), inset 0 1px 1.5px 0 rgba(255, 255, 255, 0.22)',
-        'glass-lg': '0 16px 48px -4px rgba(0, 0, 0, 0.6), inset 0 1px 2px 0 rgba(255, 255, 255, 0.25)',
-        'specular': 'inset 0 1px 1px 0 rgba(255, 255, 255, 0.25)',
-        'ambient': '0 20px 80px -10px rgba(169, 199, 255, 0.15)',
+        'apple-sm': '0 2px 8px rgba(0, 0, 0, 0.08)',
+        'apple-md': '0 8px 24px rgba(0, 0, 0, 0.12)',
+        'apple-lg': '0 16px 40px rgba(0, 0, 0, 0.16)',
+        'apple-sheet': '0 -8px 32px rgba(0, 0, 0, 0.25)',
       },
-      backdropBlur: {
-        'xs': '4px',
-        'glass': '24px',
-        'glass-heavy': '40px',
-      },
-      animation: {
-        'pulse-subtle': 'pulseSubtle 4s ease-in-out infinite',
-        'float': 'float 6s ease-in-out infinite',
-        'sound-bar-1': 'soundBar 1.2s ease-in-out infinite',
-        'sound-bar-2': 'soundBar 0.9s ease-in-out infinite 0.2s',
-        'sound-bar-3': 'soundBar 1.4s ease-in-out infinite 0.4s',
-        'sound-bar-4': 'soundBar 1.1s ease-in-out infinite 0.1s',
-      },
-      keyframes: {
-        pulseSubtle: {
-          '0%, 100%': { opacity: '0.6', transform: 'scale(1)' },
-          '50%': { opacity: '0.85', transform: 'scale(1.03)' },
-        },
-        float: {
-          '0%, 100%': { transform: 'translateY(0px)' },
-          '50%': { transform: 'translateY(-6px)' },
-        },
-        soundBar: {
-          '0%, 100%': { height: '30%' },
-          '50%': { height: '100%' },
-        }
-      }
     },
   },
   plugins: [],
 }
+

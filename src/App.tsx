@@ -1,8 +1,7 @@
 import React, { useState } from 'react';
+import { ThemeProvider } from './context/ThemeContext';
 import { AudioProvider, useAudio } from './context/AudioContext';
-import { AmbientArtworkBackground } from './components/glass/AmbientArtworkBackground';
 import { GlassNavigation, NavTab } from './components/glass/GlassNavigation';
-import { FloatingPlayer } from './components/glass/FloatingPlayer';
 import { MiniPlayer } from './components/glass/MiniPlayer';
 import { DiscoverView } from './components/views/DiscoverView';
 import { BrowseView } from './components/views/BrowseView';
@@ -23,11 +22,8 @@ const AppContent: React.FC = () => {
   const { playTrack, showAdminModal, setShowAdminModal } = useAudio();
 
   return (
-    <div className="relative min-h-screen bg-[#08090C] text-[#F5F5F7] overflow-x-hidden selection:bg-white/20 selection:text-white w-full">
-      {/* Dynamic Ambient Background Illumination */}
-      <AmbientArtworkBackground />
-
-      {/* Floating Glass Navigation (Desktop Pill & Mobile Top/Bottom Bars) */}
+    <div className="relative min-h-screen bg-[var(--color-bg)] text-[var(--color-text-primary)] transition-colors duration-200 overflow-x-hidden selection:bg-[var(--color-accent)] selection:text-white w-full">
+      {/* Navigation (Top bar on Desktop & Mobile, Bottom Tab Bar on Mobile) */}
       <GlassNavigation
         activeTab={activeTab}
         onTabChange={(tab) => {
@@ -37,15 +33,14 @@ const AppContent: React.FC = () => {
         onOpenProfile={() => setShowProfile(true)}
       />
 
-      {/* Audio Notice Banner */}
+      {/* Subtle Audio Notice Banner if any */}
       <AudioNoticeBanner />
 
-      {/* Main Content Area 
-          - Mobile: Spaced safely below top header and above mini-player + bottom nav
-          - Desktop (xl screens): Right-padded so content smoothly flows alongside FloatingPlayer
+      {/* Main Content Area
+          Apple Music clean layout: max-w-5xl, breathable margins, generous whitespace
       */}
       <main 
-        className="relative z-10 max-w-7xl mx-auto px-3 xs:px-4 sm:px-6 lg:px-8 pt-16 sm:pt-20 md:pt-28 xl:pr-[370px] pb-40 md:pb-28 transition-all duration-300 min-w-0"
+        className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 md:pt-20 min-w-0"
         style={{
           paddingBottom: 'calc(136px + max(env(safe-area-inset-bottom, 0px), 8px))',
         }}
@@ -76,10 +71,7 @@ const AppContent: React.FC = () => {
         )}
       </main>
 
-      {/* Desktop Floating Player (Fixed right panel on >= xl screens) */}
-      <FloatingPlayer />
-
-      {/* Mobile Mini-Player & Full-Screen Expansion (screens < md) */}
+      {/* Persistent Apple Music Player (Mobile floating mini-player + Desktop bottom bar) */}
       <MiniPlayer />
 
       {/* Modals & Overlays */}
@@ -105,8 +97,10 @@ const AppContent: React.FC = () => {
 
 export default function App() {
   return (
-    <AudioProvider>
-      <AppContent />
-    </AudioProvider>
+    <ThemeProvider>
+      <AudioProvider>
+        <AppContent />
+      </AudioProvider>
+    </ThemeProvider>
   );
 }

@@ -471,7 +471,7 @@ export const AdminTrackManagerModal: React.FC<AdminTrackManagerModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 xs:p-3 sm:p-6 bg-black/85 backdrop-blur-2xl animate-fade-in overflow-y-auto">
       <div 
         onClick={(e) => e.stopPropagation()}
-        className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-[24px] sm:rounded-[32px] bg-[#121318]/95 border border-white/20 shadow-[0_32px_80px_rgba(0,0,0,0.8),inset_0_1px_1px_rgba(255,255,255,0.25)] overflow-hidden text-[#F5F5F7]"
+        className="relative w-full max-w-4xl max-h-[92vh] flex flex-col rounded-[24px] sm:rounded-[32px] bg-[var(--color-surface)] border border-[var(--color-border)] shadow-[0_32px_80px_rgba(0,0,0,0.5)] overflow-hidden text-[var(--color-text-primary)]"
       >
         {/* Header */}
         <div className="flex items-center justify-between px-4 py-3.5 sm:px-6 sm:py-5 border-b border-white/10 bg-white/[0.03]">

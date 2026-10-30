@@ -26,10 +26,10 @@ export const EditorialCollections: React.FC<EditorialCollectionsProps> = () => {
       {spatialSessions.length > 0 && (
         <section>
           <div className="mb-3 sm:mb-4 px-1">
-            <h3 className="text-lg sm:text-xl font-bold tracking-tight text-[#F5F5F7] font-['Outfit']">
+            <h3 className="text-lg sm:text-xl font-bold tracking-tight text-[var(--color-text-primary)] font-['Outfit']">
               Spatial Sessions
             </h3>
-            <p className="text-xs text-[#989AA3] mt-0.5">
+            <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
               Atmospheric compositions mastered for headphone depth in Cloudflare R2
             </p>
           </div>
@@ -39,7 +39,7 @@ export const EditorialCollections: React.FC<EditorialCollectionsProps> = () => {
               <div
                 key={track.id}
                 onClick={() => playTrack(track, spatialSessions)}
-                className="group relative p-2.5 sm:p-3 rounded-2xl sm:rounded-[20px] bg-white/[0.035] hover:bg-white/[0.07] border border-white/[0.08] hover:border-white/20 backdrop-blur-xl transition-all duration-200 cursor-pointer shadow-glass-sm active:scale-[0.98]"
+                className="group relative p-2.5 sm:p-3 rounded-2xl sm:rounded-[20px] bg-[var(--color-surface)] hover:bg-[var(--color-surface)]/80 border border-[var(--color-border)] backdrop-blur-xl transition-all duration-200 cursor-pointer shadow-sm active:scale-[0.98]"
               >
                 <div className="aspect-square w-full rounded-xl overflow-hidden mb-2 sm:mb-2.5">
                   <AlbumArtwork
@@ -52,10 +52,10 @@ export const EditorialCollections: React.FC<EditorialCollectionsProps> = () => {
                     onPlayClick={() => playTrack(track, spatialSessions)}
                   />
                 </div>
-                <h4 className="text-xs font-semibold text-[#F5F5F7] truncate group-hover:text-white transition-colors">
+                <h4 className="text-xs font-semibold text-[var(--color-text-primary)] truncate transition-colors">
                   {track.title}
                 </h4>
-                <p className="text-[10px] sm:text-[11px] text-[#989AA3] truncate mt-0.5">
+                <p className="text-[10px] sm:text-[11px] text-[var(--color-text-secondary)] truncate mt-0.5">
                   {track.artist}
                 </p>
               </div>
@@ -68,10 +68,10 @@ export const EditorialCollections: React.FC<EditorialCollectionsProps> = () => {
       {rotationTracks.length > 0 && (
         <section>
           <div className="mb-3 sm:mb-4 px-1">
-            <h3 className="text-lg sm:text-xl font-bold tracking-tight text-[#F5F5F7] font-['Outfit']">
+            <h3 className="text-lg sm:text-xl font-bold tracking-tight text-[var(--color-text-primary)] font-['Outfit']">
               {history.length > 0 ? 'Recently Played' : 'Featured R2 Masters'}
             </h3>
-            <p className="text-xs text-[#989AA3] mt-0.5">
+            <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
               {history.length > 0
                 ? 'Based on your recent listening'
                 : 'Selected high-fidelity tracks stored in R2 bucket "waven"'}
@@ -83,7 +83,7 @@ export const EditorialCollections: React.FC<EditorialCollectionsProps> = () => {
               <div
                 key={track.id}
                 onClick={() => playTrack(track, rotationTracks)}
-                className="group relative p-2.5 sm:p-3 rounded-2xl sm:rounded-[20px] bg-white/[0.035] hover:bg-white/[0.07] border border-white/[0.08] hover:border-white/20 backdrop-blur-xl transition-all duration-200 cursor-pointer shadow-glass-sm active:scale-[0.98]"
+                className="group relative p-2.5 sm:p-3 rounded-2xl sm:rounded-[20px] bg-[var(--color-surface)] hover:bg-[var(--color-surface)]/80 border border-[var(--color-border)] backdrop-blur-xl transition-all duration-200 cursor-pointer shadow-sm active:scale-[0.98]"
               >
                 <div className="aspect-square w-full rounded-xl overflow-hidden mb-2 sm:mb-2.5">
                   <AlbumArtwork
@@ -95,10 +95,10 @@ export const EditorialCollections: React.FC<EditorialCollectionsProps> = () => {
                     onPlayClick={() => playTrack(track, rotationTracks)}
                   />
                 </div>
-                <h4 className="text-xs font-semibold text-[#F5F5F7] truncate group-hover:text-white transition-colors">
+                <h4 className="text-xs font-semibold text-[var(--color-text-primary)] truncate transition-colors">
                   {track.title}
                 </h4>
-                <p className="text-[10px] sm:text-[11px] text-[#989AA3] truncate mt-0.5">
+                <p className="text-[10px] sm:text-[11px] text-[var(--color-text-secondary)] truncate mt-0.5">
                   {track.artist}
                 </p>
               </div>
@@ -111,10 +111,10 @@ export const EditorialCollections: React.FC<EditorialCollectionsProps> = () => {
       {discoverTracks.length > 2 && (
         <section>
           <div className="mb-3 sm:mb-4 px-1">
-            <h3 className="text-lg sm:text-xl font-bold tracking-tight text-[#F5F5F7] font-['Outfit']">
+            <h3 className="text-lg sm:text-xl font-bold tracking-tight text-[var(--color-text-primary)] font-['Outfit']">
               More to Discover
             </h3>
-            <p className="text-xs text-[#989AA3] mt-0.5">
+            <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">
               Explore recently added releases in your R2 catalog
             </p>
           </div>
@@ -124,7 +124,7 @@ export const EditorialCollections: React.FC<EditorialCollectionsProps> = () => {
               <div
                 key={track.id}
                 onClick={() => playTrack(track, discoverTracks)}
-                className="group relative p-2.5 sm:p-3 rounded-2xl sm:rounded-[20px] bg-white/[0.035] hover:bg-white/[0.07] border border-white/[0.08] hover:border-white/20 backdrop-blur-xl transition-all duration-200 cursor-pointer shadow-glass-sm active:scale-[0.98]"
+                className="group relative p-2.5 sm:p-3 rounded-2xl sm:rounded-[20px] bg-[var(--color-surface)] hover:bg-[var(--color-surface)]/80 border border-[var(--color-border)] backdrop-blur-xl transition-all duration-200 cursor-pointer shadow-sm active:scale-[0.98]"
               >
                 <div className="aspect-square w-full rounded-xl overflow-hidden mb-2 sm:mb-2.5">
                   <AlbumArtwork
@@ -136,10 +136,10 @@ export const EditorialCollections: React.FC<EditorialCollectionsProps> = () => {
                     onPlayClick={() => playTrack(track, discoverTracks)}
                   />
                 </div>
-                <h4 className="text-xs font-semibold text-[#F5F5F7] truncate group-hover:text-white transition-colors">
+                <h4 className="text-xs font-semibold text-[var(--color-text-primary)] truncate transition-colors">
                   {track.title}
                 </h4>
-                <p className="text-[10px] sm:text-[11px] text-[#989AA3] truncate mt-0.5">
+                <p className="text-[10px] sm:text-[11px] text-[var(--color-text-secondary)] truncate mt-0.5">
                   {track.artist}
                 </p>
               </div>
